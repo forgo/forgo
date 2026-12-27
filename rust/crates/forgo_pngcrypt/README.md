@@ -27,7 +27,7 @@ As a forgo plugin, built from this repository at forgo's own commit:
 forgo plugin install pngcrypt
 ```
 
-Or as a program of its own, from a checkout (forgo-rust ships source):
+Or as a program of its own, from a checkout (there are no prebuilt programs):
 
 ```sh
 cargo install --locked --path crates/forgo_pngcrypt

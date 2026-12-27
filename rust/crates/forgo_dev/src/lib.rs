@@ -1,4 +1,4 @@
-//! `cargo x`: repo-native developer tools for the forgo-rust workspace.
+//! `cargo x`: repo-native developer tools for the Rust workspace.
 //!
 //! `cargo x new` creates a crate under `crates/` and lists it everywhere
 //! the workspace keeps a list of crates; `cargo x rm` undoes that. See
@@ -39,7 +39,7 @@ use std::path::Path;
 
 /// The help text.
 pub const HELP: &str = "\
-cargo x: developer tools for the forgo-rust workspace
+cargo x: developer tools for the Rust workspace
 
 Usage:
   cargo x new <lib|bin|wasm> <name> [--public]

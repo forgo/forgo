@@ -1,12 +1,14 @@
 # Architecture
 
-forgo-rust is a set of small, exact, fast libraries to build software on:
+The Rust workspace is a set of small, exact, fast libraries to build software on:
 formats, text, languages, highlighting and editing. Each does one thing,
 depends only on the layers below it, and is usable on its own: in a CLI, a
 server, a native app, a terminal or a browser.
 
 This file is the map: what each crate is for, how they fit, and where the
 work is going. Each crate's README is its front door.
+The rules for the whole repository are in [its own
+ARCHITECTURE.md](../ARCHITECTURE.md).
 
 ## Principles
 
@@ -181,7 +183,7 @@ own plan, with status and method: [FOUNDATION.md](FOUNDATION.md).
    - `<forgo-code-editor>` and its plain-text engine (forgo-ui #2);
    - lines in pieces with their roles, and VS Code themes for them (#132,
      #133);
-   - forgo-rust's highlighter for `<forgo-code>`, and both theming modes
+   - this workspace's highlighter for `<forgo-code>`, and both theming modes
      (forgo-ui #3).
 
    The demo still moves to forgo-ui's site.
@@ -247,7 +249,7 @@ they cite (`text.tex.markdown_latex_combined` and
 2026-12-17 (the user):
 - The crate map and names above.
 - The editor's view lives in forgo-ui, visual only, handed its engine.
-  forgo-rust may open PRs there from step 4, following forgo-ui's tenets.
+  Work here may open PRs there from step 4, following forgo-ui's tenets.
 - VS Code themes only in the two code components; forgo-ui's palette is
   the default there.
 - Our own docs generator.
