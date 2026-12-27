@@ -81,3 +81,4 @@ lost its branches, which brought it back within noise.
 ## MSRV and license
 
 Rust 1.88 or newer. MIT license.
+<!-- CI trial -->
