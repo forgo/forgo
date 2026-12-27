@@ -39,3 +39,4 @@ One directory for each project, and no language owns the root.
    pinned release.
 5. **Private projects are ordinary users.** They live in their own
    repositories and depend on released versions only.
+<!-- CI trial -->
