@@ -19,7 +19,7 @@ deployed. It needs Node 22 or later.
 `sites/sites.sh changes` shows how the sites differ from what is public now,
 `sites/sites.sh check` tries a deployment without sending it, and
 `sites/sites.sh verify` says whether the public sites are what is in
-`target/sites`.
+`rust/target/sites`.
 
 ## From a change to the public
 
@@ -46,7 +46,7 @@ removing the name alone leaves it up.
 ## What keeps private things private
 
 - Only sites named in `sites.toml` are made, from templates in
-  `crates/forgo_docs/assets/site/`, not from whatever is in a directory.
+  `rust/crates/forgo_docs/assets/site/`, not from whatever is in a directory.
 - `cargo x docs --sites` refuses to write a site with anything that looks
   like a secret, an email address, a home directory's path or a
   `workers.dev` address in it, or, on your computer, your git name or email

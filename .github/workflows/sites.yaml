@@ -16,7 +16,7 @@ on:
     branches: [main]
     paths:
       - "sites/**"
-      - "crates/forgo_docs/**"
+      - "rust/crates/forgo_docs/**"
       - ".github/workflows/sites.yaml"
   workflow_dispatch:
     inputs:
@@ -57,15 +57,15 @@ jobs:
         id: changes
         run: |
           sites/sites.sh changes "$ALL"
-          cat target/sites-changes/summary.md >> "$GITHUB_STEP_SUMMARY"
-          echo "changed=$(paste -sd ' ' target/sites-changes/names)" >> "$GITHUB_OUTPUT"
+          cat rust/target/sites-changes/summary.md >> "$GITHUB_STEP_SUMMARY"
+          echo "changed=$(paste -sd ' ' rust/target/sites-changes/names)" >> "$GITHUB_OUTPUT"
         env:
           ALL: ${{ inputs.all && 'all' || '' }}
           GITHUB_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sites
-          path: target/sites-changes
+          path: rust/target/sites-changes
           if-no-files-found: error
           retention-days: 14
 
@@ -88,9 +88,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sites
-          path: target/sites-changes
+          path: rust/target/sites-changes
       - name: Take the sites that changed
-        run: mv target/sites-changes/sites target/sites
+        run: mv rust/target/sites-changes/sites rust/target/sites
       # Before the token is there.
       - name: Install Cloudflare's tool
         run: npm ci --ignore-scripts --no-audit --no-fund

@@ -32,17 +32,17 @@ jobs:
         include:
           - suite: PngSuite
             project: forgo_lib_png
-            script: crates/forgo_lib_png/scripts/fetch-pngsuite.sh
-            data: crates/forgo_lib_png/tests/pngsuite-data
+            script: rust/crates/forgo_lib_png/scripts/fetch-pngsuite.sh
+            data: rust/crates/forgo_lib_png/tests/pngsuite-data
             bench: forgo_lib_png_bench
           - suite: Wycheproof
             project: forgo_lib_crypto
-            script: crates/forgo_lib_crypto/scripts/fetch-wycheproof.sh
-            data: crates/forgo_lib_crypto/tests/wycheproof-data
+            script: rust/crates/forgo_lib_crypto/scripts/fetch-wycheproof.sh
+            data: rust/crates/forgo_lib_crypto/tests/wycheproof-data
           - suite: Kodak
             project: forgo_lib_stego
-            script: crates/forgo_lib_stego/scripts/fetch-kodak.sh
-            data: crates/forgo_lib_stego/tests/kodak-data
+            script: rust/crates/forgo_lib_stego/scripts/fetch-kodak.sh
+            data: rust/crates/forgo_lib_stego/tests/kodak-data
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,6 +64,7 @@ jobs:
       - name: Rust setup
         uses: ./.github/actions/setup-rust
       - name: Run ${{ matrix.project }}'s tests with ${{ matrix.suite }}
+        working-directory: rust
         run: cargo make test-project ${{ matrix.project }}
         env:
           # Fail instead of skipping without the data.
@@ -74,10 +75,11 @@ jobs:
         if: matrix.bench
         uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
         with:
-          rust-src-dir: crates/${{ matrix.bench }}
+          rust-src-dir: rust/crates/${{ matrix.bench }}
+          cache-workspaces: rust
       - name: Run ${{ matrix.bench }}'s differential tests with ${{ matrix.suite }}
         if: matrix.bench
-        working-directory: crates/${{ matrix.bench }}
+        working-directory: rust/crates/${{ matrix.bench }}
         env:
           PNGSUITE_REQUIRED: "1"
         run: cargo test --release --locked --test differential

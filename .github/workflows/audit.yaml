@@ -22,24 +22,29 @@ permissions:
 
 jobs:
   audit:
-    name: ${{ matrix.lockfile == '.' && 'audit (workspace)' || format('audit ({0})', matrix.lockfile) }}
+    name: ${{ matrix.lockfile == 'rust' && 'audit (workspace)' || format('audit ({0})', matrix.lockfile) }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - lockfile: .
+          - lockfile: rust
             issues: true
-          - lockfile: crates/forgo_lib_hash_bench
-          - lockfile: crates/forgo_lib_num_bench
-          - lockfile: crates/forgo_lib_rand_bench
-          - lockfile: crates/forgo_lib_semver_bench
-          - lockfile: crates/forgo_lib_state_bench
-          - lockfile: crates/forgo_lib_toml_bench
+          - lockfile: rust/crates/forgo_lib_deflate_bench
+          - lockfile: rust/crates/forgo_lib_hash_bench
+          - lockfile: rust/crates/forgo_lib_json_bench
+          - lockfile: rust/crates/forgo_lib_markdown_bench
+          - lockfile: rust/crates/forgo_lib_num_bench
+          - lockfile: rust/crates/forgo_lib_png_bench
+          - lockfile: rust/crates/forgo_lib_rand_bench
+          - lockfile: rust/crates/forgo_lib_semver_bench
+          - lockfile: rust/crates/forgo_lib_state_bench
+          - lockfile: rust/crates/forgo_lib_syntax_highlight_bench
+          - lockfile: rust/crates/forgo_lib_toml_bench
             # basic-toml is unmaintained; the benchmark compares against it
             # on purpose.
             ignore: RUSTSEC-2026-0374
-          - lockfile: crates/forgo_lib_yaml_bench
+          - lockfile: rust/crates/forgo_lib_yaml_bench
             # unsafe-libyaml and yaml-rust are unmaintained; the benchmark
             # compares against them on purpose.
             ignore: RUSTSEC-2024-0449,RUSTSEC-2024-0320

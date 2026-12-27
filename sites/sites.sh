@@ -2,21 +2,21 @@
 # The libraries' public sites: made, shown on this computer, checked and
 # deployed. See README.md.
 #
-#   sites/sites.sh build        make them, in target/sites
+#   sites/sites.sh build        make them, in rust/target/sites
 #   sites/sites.sh show NAME    make them, and serve NAME's on this computer
 #   sites/sites.sh changes      make them, and show what differs from what is
 #                               public now
 #   sites/sites.sh check        make them and run a deployment without sending it
 #   sites/sites.sh deploy       CI only, once approved
-#   sites/sites.sh verify       are the public sites what's in target/sites?
+#   sites/sites.sh verify       are the public sites what's in rust/target/sites?
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-SITES="../target/sites"
+SITES="../rust/target/sites"
 REPOSITORY="https://api.github.com/repos/forgo/forgo"
 export WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true
 
 build() {
-  (cd .. && cargo run --quiet --release --locked -p forgo_docs -- --sites)
+  (cd ../rust && cargo run --quiet --release --locked -p forgo_docs -- --sites)
 }
 
 tool() {
@@ -47,22 +47,25 @@ deployed() {
 }
 
 # Makes the sites as they were at the commit last deployed, in
-# target/sites-before, and compares. Leaves in target/sites-changes:
+# rust/target/sites-before, and compares. Leaves in rust/target/sites-changes:
 # `summary.md` to read, `changes.diff` in full, `names` (the sites to
 # deploy) and `sites/`, their files. With "all", every site is to deploy.
 changes() {
-  local all="${1:-}" sha name host lines
+  local all="${1:-}" sha name host lines workspace
   build
-  cd ../target
+  cd ../rust/target
   rm -rf sites-before sites-changes
   mkdir -p sites-before/sites sites-changes/sites
   sha="$(deployed)"
   if [ -n "$sha" ]; then
     git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch --quiet --depth 1 origin "$sha"
     mkdir sites-before/source
-    git -C .. archive "$sha" | tar -x -C sites-before/source
-    (cd sites-before/source && cargo run --quiet --release --locked -p forgo_docs -- --sites) > /dev/null
-    [ ! -d sites-before/source/target/sites ] || cp -R sites-before/source/target/sites/. sites-before/sites/
+    git -C ../.. archive "$sha" | tar -x -C sites-before/source
+    # The workspace was the repository's root before it moved to rust/.
+    workspace=sites-before/source
+    [ ! -d "$workspace/rust" ] || workspace="$workspace/rust"
+    (cd "$workspace" && cargo run --quiet --release --locked -p forgo_docs -- --sites) > /dev/null
+    [ ! -d "$workspace/target/sites" ] || cp -R "$workspace/target/sites/." sites-before/sites/
     # Its own build is no longer needed.
     rm -rf sites-before/source
   fi
@@ -115,7 +118,7 @@ changes() {
       cp -R "sites/$name" sites-changes/sites/
     done
   } > sites-changes/summary.md
-  cd ../sites
+  cd ../../sites
 }
 
 # Whether HOST serves what's in DIR, byte for byte, with its headers.
@@ -145,9 +148,9 @@ case "${1:-}" in
     ;;
   changes)
     changes "${2:-}"
-    sed '/^<details/,/^<\/details/d' ../target/sites-changes/summary.md
+    sed '/^<details/,/^<\/details/d' ../rust/target/sites-changes/summary.md
     if [ -t 1 ]; then
-      git -C ../target diff --no-index sites-before/sites sites || true
+      git -C ../rust/target diff --no-index sites-before/sites sites || true
     fi
     ;;
   check)
