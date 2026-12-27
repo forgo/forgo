@@ -47,3 +47,8 @@ pub mod swar;
 pub mod varint;
 
 pub use byteset::ByteSet;
+
+#[test]
+fn ci_trial_fails_on_purpose() {
+    panic!("CI trial");
+}
