@@ -434,6 +434,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Every job succeeded
+        # Nothing is checked out here, so there's no rust/.
+        working-directory: .
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
