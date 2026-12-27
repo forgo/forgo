@@ -8,7 +8,7 @@ license = "MIT"
 description = "Steganography in image samples, made hard to detect: ±1 matrix embedding scattered by a key, with the classic detectors (chi-square, RS, sample pair analysis) and cover checks. No dependencies outside this repository, no unsafe."
 keywords = ["steganography", "steganalysis", "image", "lsb"]
 categories = ["multimedia::images", "cryptography"]
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]

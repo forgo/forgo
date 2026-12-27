@@ -6,7 +6,7 @@ rust-version = "1.88"
 publish = false
 license = "MIT"
 description = "The languages code is written in, as VS Code knows them: names, extensions, first lines, TextMate grammars and language configurations, one feature per language."
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]

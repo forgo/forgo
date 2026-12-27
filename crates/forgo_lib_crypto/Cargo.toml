@@ -8,7 +8,7 @@ license = "MIT"
 description = "Encryption for forgo's tools from audited crates: XChaCha20-Poly1305, keys cleared on drop, HChaCha20 subkeys, keyed ChaCha20 streams, the system's random numbers. No unsafe of its own, no_std."
 keywords = ["xchacha20poly1305", "aead", "encryption", "crypto"]
 categories = ["cryptography", "no-std"]
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]

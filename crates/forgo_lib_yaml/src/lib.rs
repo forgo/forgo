@@ -49,7 +49,7 @@
 //! No other dependencies, no `unsafe`. Passes all 402 cases of the
 //! official yaml-test-suite. Guides by task, compliance details and
 //! comparisons with other crates start from the
-//! [README](https://github.com/forgo/forgo-rust/tree/HEAD/crates/forgo_lib_yaml#readme).
+//! [README](https://github.com/forgo/forgo/tree/HEAD/crates/forgo_lib_yaml#readme).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

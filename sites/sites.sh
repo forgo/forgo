@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 SITES="../target/sites"
-REPOSITORY="https://api.github.com/repos/forgo/forgo-rust"
+REPOSITORY="https://api.github.com/repos/forgo/forgo"
 export WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true
 
 build() {

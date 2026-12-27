@@ -8,7 +8,7 @@ license = "MIT"
 description = "What forgo's data formats share: paths to values, errors that say where (line, column, path, file), and files written atomically. No dependencies, no unsafe."
 keywords = ["path", "error", "json", "toml", "yaml"]
 categories = ["parser-implementations"]
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]

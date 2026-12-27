@@ -8,7 +8,7 @@ license = "MIT"
 description = "Numbers to and from decimal text, fast and exact: correctly rounded float parsing (Eisel-Lemire), shortest float printing (Schubfach) identical to {:?}, and integers eight digits at a time. No dependencies, no unsafe, no_std."
 keywords = ["float", "parse", "format", "ryu", "no_std"]
 categories = ["parsing", "value-formatting", "no-std"]
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]

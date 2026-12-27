@@ -74,7 +74,7 @@ rust-version = "1.88"
 publish = {PUBLISH}
 license = "MIT"
 description = "{DESCRIPTION}"
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]
@@ -91,7 +91,7 @@ edition = "{EDITION}"
 publish = {PUBLISH}
 license = "MIT"
 description = "{DESCRIPTION}"
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]
@@ -108,7 +108,7 @@ edition = "{EDITION}"
 publish = {PUBLISH}
 license = "MIT"
 description = "{DESCRIPTION}"
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [lib]

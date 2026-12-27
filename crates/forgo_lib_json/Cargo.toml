@@ -6,7 +6,7 @@ rust-version = "1.88"
 publish = false
 license = "MIT"
 description = "JSON, JSONC and JSON Lines for Rust: a fast parser, serde, edits that keep the layout, and errors that say where. Passes JSONTestSuite; no required dependencies, no unsafe."
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]

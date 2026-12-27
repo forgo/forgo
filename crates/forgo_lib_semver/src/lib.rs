@@ -17,7 +17,7 @@
 //!
 //! No dependencies, no `unsafe`, `no_std` (with `alloc`). Compliance and
 //! comparisons with other crates are in the
-//! [README](https://github.com/forgo/forgo-rust/tree/HEAD/crates/forgo_lib_semver#readme).
+//! [README](https://github.com/forgo/forgo/tree/HEAD/crates/forgo_lib_semver#readme).
 
 #![no_std]
 #![forbid(unsafe_code)]

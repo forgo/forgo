@@ -6,7 +6,7 @@ rust-version = "1.88"
 publish = false
 license = "MIT"
 description = "forgo_lib_code in the browser: the engine an editor in the page drives, with forgo_lib_syntax_highlight_wasm's highlighting in the same WebAssembly."
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [lib]
