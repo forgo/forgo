@@ -17,9 +17,9 @@ on:
         type: choice
         description: "Crate to release"
         required: true
-        default: forgo
+        default: forgo_cli
         options:
-          - forgo
+          - forgo_cli
           - forgo_lib_bits
           - forgo_lib_cli
           - forgo_lib_data

@@ -4,7 +4,7 @@
 # Note: These watch commands bypass cargo-make in order to hot-reload changes.
 #
 # For continuous development (binary):
-#   Run: `cargo watch -x "run -p forgo"`
+#   Run: `cargo watch -x "run -p forgo_cli"`
 #
 # For continuous testing (library + binary):
 #   Run: `cargo watch -x "test -p forgo_lib_cli"`

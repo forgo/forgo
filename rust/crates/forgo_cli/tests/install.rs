@@ -100,7 +100,7 @@ fn err(o: &Output) -> String {
 fn forgo_rev() -> String {
     match option_env!("FORGO_COMMIT") {
         Some(c) => format!("--rev {c}"),
-        None => format!("--tag forgo@{}", env!("CARGO_PKG_VERSION")),
+        None => format!("--tag forgo_cli@{}", env!("CARGO_PKG_VERSION")),
     }
 }
 

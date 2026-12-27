@@ -80,7 +80,7 @@ impl fmt::Display for Rev {
 pub(crate) fn forgo_rev(version: &str) -> Rev {
     match COMMIT {
         Some(c) => Rev::Commit(c.to_string()),
-        None => Rev::Tag(format!("forgo@{version}")),
+        None => Rev::Tag(format!("forgo_cli@{version}")),
     }
 }
 
@@ -957,11 +957,11 @@ mod tests {
             Record {
                 name: "d".into(),
                 source: Source::Forgo {
-                    pin: Some(Rev::Tag("forgo@1.0.0".into())),
+                    pin: Some(Rev::Tag("forgo_cli@1.0.0".into())),
                 },
                 package: Some("forgo_d".into()),
                 locked: false,
-                built: Some(Rev::Tag("forgo@1.0.0".into())),
+                built: Some(Rev::Tag("forgo_cli@1.0.0".into())),
             },
         ];
         write_records(&p, &all).unwrap();

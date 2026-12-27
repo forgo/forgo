@@ -43,7 +43,7 @@ documented, and the minimum supported Rust version (1.88) is checked in CI.
 
 ## Tools
 
-- **[forgo](crates/forgo)**, the CLI: `forgo highlight` (code to HTML or a
+- **[forgo](crates/forgo_cli)**, the CLI: `forgo highlight` (code to HTML or a
   terminal) and `forgo markdown render`, and any `forgo-<name>` program
   as a plugin, run as `forgo <name>` (`forgo plugin install`, `upgrade`,
   `remove`, `list`, `info`, `doctor`).
@@ -117,7 +117,7 @@ rust/
     ├── forgo_docs/                         # the documentation sites (cargo x docs)
     ├── forgo_lib_cli/
     ├── forgo_pngcrypt/                     # forgo-pngcrypt, the first plugin
-    └── forgo/                              # the CLI
+    └── forgo_cli/                          # the CLI, `forgo`
 
 .github/                        # beside rust/
 ├── actions/setup-rust/         # toolchain, cache, cargo-make

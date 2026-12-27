@@ -20,7 +20,7 @@ jobs:
     strategy:
       matrix:
         project:
-          - forgo
+          - forgo_cli
           - forgo_dev
           - forgo_docs
           - forgo_lib_bits
@@ -105,7 +105,7 @@ jobs:
     strategy:
       matrix:
         project:
-          - forgo
+          - forgo_cli
           - forgo_dev
           - forgo_docs
           - forgo_lib_bits

@@ -1,5 +1,5 @@
 [package]
-name = "forgo"
+name = "forgo_cli"
 version = "0.0.0"
 edition = "2024"
 publish = true

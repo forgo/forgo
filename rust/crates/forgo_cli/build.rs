@@ -35,7 +35,7 @@ fn is_commit(s: &str) -> bool {
     s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// HEAD's commit, if `dir` is `rust/crates/forgo` in a git checkout of this
+/// HEAD's commit, if `dir` is `rust/crates/forgo_cli` in a git checkout of this
 /// repository (not some other repository it was copied into), watching
 /// the files that change when HEAD moves.
 fn git_commit(dir: &Path) -> Option<String> {
@@ -53,7 +53,7 @@ fn git_commit(dir: &Path) -> Option<String> {
     };
     let top = PathBuf::from(git(&["rev-parse", "--show-toplevel"])?);
     let here = std::fs::canonicalize(dir).ok()?;
-    if std::fs::canonicalize(top.join("rust/crates/forgo")).ok()? != here {
+    if std::fs::canonicalize(top.join("rust/crates/forgo_cli")).ok()? != here {
         return None;
     }
     let mut watch = vec![git(&["rev-parse", "--git-path", "HEAD"])?];
