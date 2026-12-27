@@ -1,3 +1,7 @@
+# Every project's checks. The `changes` job says which projects a change can
+# affect, and only their jobs run; `CI passed` is the one check `main`
+# requires. Everything runs weekly, and by hand.
+
 name: CI
 
 on:
@@ -5,6 +9,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,7 +22,37 @@ defaults:
     working-directory: rust
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      rust: ${{ steps.changes.outputs.rust }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request's commit here is its merge into main: the first
+          # parent is main, so the two differ by the pull request alone.
+          fetch-depth: 2
+      - name: Which projects the change can affect
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=
+          case "$EVENT" in
+            pull_request) base="$(git rev-parse HEAD^1)" ;;
+            # Fails for a new branch or a commit that's gone: no base.
+            push) ! git fetch --quiet --depth 1 origin "$BEFORE" || base="$BEFORE" ;;
+          esac
+          .github/scripts/changes.sh "$base" | tee -a "$GITHUB_OUTPUT"
+
   lint:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -66,6 +103,8 @@ jobs:
     # The crates that declare a minimum supported Rust version
     # (`rust-version`, or inherited from [workspace.package]), from
     # `cargo x ci matrix`.
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -84,7 +123,8 @@ jobs:
 
   msrv:
     # Each of those crates must still build with its minimum Rust version.
-    needs: msrv-matrix
+    needs: [changes, msrv-matrix]
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix: ${{ fromJSON(needs.msrv-matrix.outputs.matrix) }}
@@ -101,6 +141,8 @@ jobs:
           cargo +"$MSRV" check -p "$CRATE" --all-features
 
   test:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -266,6 +308,8 @@ jobs:
   test-windows:
     # forgo_dev edits files in place and runs cargo and git: check it on
     # Windows too (paths, line endings, replacing files).
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -303,6 +347,8 @@ jobs:
     # bench's, that forgo_lib_rand's generators give rand_xoshiro's
     # numbers; the state machine bench's, that the same machines in
     # statig, rust-fsm and by hand do the same.
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -410,6 +456,8 @@ jobs:
     # forgo_lib_crypto's providers, which no other crate may use directly.
     # Any other crate in Cargo.lock must be added to
     # .github/allowed-dependencies.txt on purpose.
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -427,19 +475,43 @@ jobs:
 
   passed:
     # The one check `main` requires: it passes only if every job above did.
-    # A new job must be added to `needs`.
+    # A job may be skipped only if `changes` succeeded and didn't select its
+    # project. A new job must be added to `needs`, and to its project's
+    # results.
     name: CI passed
     if: always()
-    needs: [lint, msrv-matrix, msrv, test, test-windows, bench, dependencies]
+    needs: [changes, lint, msrv-matrix, msrv, test, test-windows, bench, dependencies]
     runs-on: ubuntu-latest
     steps:
-      - name: Every job succeeded
+      - name: Every job that had to run succeeded
         # Nothing is checked out here, so there's no rust/.
         working-directory: .
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+          RUST: ${{ needs.changes.outputs.rust }}
+          RUST_RESULTS: >-
+            ${{ needs.lint.result }}
+            ${{ needs.msrv-matrix.result }}
+            ${{ needs.msrv.result }}
+            ${{ needs.test.result }}
+            ${{ needs.test-windows.result }}
+            ${{ needs.bench.result }}
+            ${{ needs.dependencies.result }}
         run: |
-          echo "$RESULTS"
-          for result in $RESULTS; do
-            [ "$result" = success ] || exit 1
-          done
+          check() { # PROJECT SELECTED RESULT...
+            local project="$1" selected="$2" want result
+            shift 2
+            case "$selected" in
+              true) want=success ;;
+              false) want=skipped ;;
+              *) echo "$project: selected is '$selected'"; exit 1 ;;
+            esac
+            echo "$project: every job must be: $want. They are: $*"
+            for result in "$@"; do
+              [ "$result" = "$want" ] || exit 1
+            done
+          }
+          echo "changes: $CHANGES"
+          [ "$CHANGES" = success ] || exit 1
+          # Unquoted: one word for each job.
+          check rust "$RUST" $RUST_RESULTS
