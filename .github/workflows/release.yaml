@@ -39,6 +39,10 @@ on:
 permissions:
   contents: write
 
+defaults:
+  run:
+    working-directory: rust
+
 jobs:
   release:
     runs-on: ubuntu-latest
