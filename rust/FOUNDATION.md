@@ -173,7 +173,7 @@ Each step is one PR, measured where it touches a hot path.
   - Plugin changes aren't guarded against running two at once. Once the
     MSRV is 1.89 or later, `File::try_lock` can guard them.
 - **Publishing:**
-  - `forgo` is `publish = true`, but depends on unpublished path-only
+  - `forgo_cli` is `publish = true`, but depends on unpublished path-only
     crates (markdown, syntax_highlight, semver). Publishing waits for
     those.
   - Release order: bits → data → num, hash → toml, state → cli; yaml

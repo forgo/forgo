@@ -87,7 +87,7 @@ forgo plugin remove mine
 and puts it in forgo's `bin` directory, replacing one forgo installed
 before. Without `--git` or `--path`, the name is one of the plugins in
 this repository, built from it at the commit this forgo was built from
-(or at its release tag `forgo@VERSION`), with its `Cargo.lock`. `CARGO`
+(or at its release tag `forgo_cli@VERSION`), with its `Cargo.lock`. `CARGO`
 names the cargo to run. Nothing is published to a registry yet; that
 will be another source.
 

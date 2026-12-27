@@ -140,7 +140,7 @@ Any value in any TOML file, by key:
 
 ```console
 $ cargo x toml get Cargo.toml workspace.members[0]
-crates/forgo
+crates/forgo_cli
 $ cargo x toml get crates/forgo_dev/Cargo.toml dependencies.forgo_lib_toml
 { path = "../forgo_lib_toml" }
 $ cargo x toml set crates/forgo_dev/Cargo.toml package.edition '"2024"'

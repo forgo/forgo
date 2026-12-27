@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/forgo",
+    "crates/forgo_cli",
     "crates/forgo_dev",
     "crates/forgo_docs",
     "crates/forgo_lib_bits",

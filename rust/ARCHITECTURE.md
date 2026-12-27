@@ -40,7 +40,7 @@ work is going. Each crate's README is its front door.
 | Code | `forgo_lib_code` | A headless editor core: a document's highlighting and structure, VS Code's editing commands over many selections, search |
 | Bindings | `forgo_lib_code_wasm` | `forgo_lib_code` in the browser: the engine a UI drives |
 | | `forgo_lib_syntax_highlight_wasm` | Highlighting alone in the browser, for pages that only show code |
-| Tools | `forgo` | The CLI: `forgo highlight`, `forgo markdown render` |
+| Tools | `forgo_cli` | The CLI, `forgo`: `forgo highlight`, `forgo markdown render` |
 | | `forgo_dev` | `cargo x`: the workspace's own tool (new crates, versions, docs) |
 | | `forgo_docs` | The documentation sites, which `cargo x docs` makes |
 
