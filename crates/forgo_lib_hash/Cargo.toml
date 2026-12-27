@@ -8,7 +8,7 @@ license = "MIT"
 description = "Hashing: Fx, identity, multiply and FNV-1a hashers for a program's own keys, a keyed hash for keys from input, and an open-addressing key index. No dependencies, no unsafe, no_std."
 keywords = ["hash", "fxhash", "fnv", "hashmap", "no_std"]
 categories = ["algorithms", "data-structures", "no-std"]
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [features]

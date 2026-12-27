@@ -6,7 +6,7 @@ rust-version = "1.88"
 publish = false
 license = "MIT"
 description = "forgo_lib_syntax_highlight in the browser: WebAssembly and a JavaScript wrapper, VS Code's colours with grammars loaded on demand."
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [lib]

@@ -301,7 +301,7 @@ edition = "2024"
 publish = false
 license = "MIT"
 description = "<one-line purpose>"
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]

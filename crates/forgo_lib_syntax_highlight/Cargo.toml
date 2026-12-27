@@ -6,7 +6,7 @@ rust-version = "1.88"
 publish = false
 license = "MIT"
 description = "Syntax highlighting for Rust: VS Code's themes, exactly, as HTML (classes or inline styles) and ANSI. No dependencies, no unsafe."
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]

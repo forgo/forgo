@@ -51,7 +51,7 @@ and `--cfg docsrs` too).
      they aren't in the packages. `cargo package --list` confirms it.
 4. **README links.** Links from a README to files outside its crate work
    on GitHub but not on crates.io. Make them absolute
-   (`https://github.com/forgo/forgo-rust/blob/main/crates/...`):
+   (`https://github.com/forgo/forgo/blob/main/crates/...`):
    - forgo_lib_yaml (done): `../forgo_lib_yaml_bench` and
      `../forgo_lib_yaml_bench/RESULTS.md`, in the README and COMPLIANCE.md;
    - forgo_lib_toml (done): `../forgo_lib_toml_bench/RESULTS.md`;

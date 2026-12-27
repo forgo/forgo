@@ -1,4 +1,4 @@
-# forgo-rust
+# forgo
 
 Small, exact, fast Rust libraries to build software on: the formats
 software runs on, and text, languages, highlighting and editing. No
@@ -92,7 +92,7 @@ security audit checks every lockfile, theirs included.
 ## Layout
 
 ```text
-forgo-rust/
+forgo/
 ├── Cargo.toml                  # the workspace
 ├── Makefile.toml               # cargo-make tasks CI runs per crate
 ├── .cargo/config.toml          # the `cargo x` alias

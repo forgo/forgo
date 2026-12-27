@@ -6,7 +6,7 @@ rust-version = "1.88"
 publish = false
 license = "MIT"
 description = "Reproducible pseudo-random numbers for Rust: xoshiro256**, SplitMix64 and the classic xorshifts, unbiased ranges, floats, shuffles, and keyed permutations in O(1) memory. No dependencies, no unsafe, no_std."
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [features]

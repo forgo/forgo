@@ -1,7 +1,7 @@
 # How it compares
 
 The other Rust semver crates, measured on November 24, 2026 (full report
-and method: [RESULTS.md](https://github.com/forgo/forgo-rust/blob/main/crates/forgo_lib_semver_bench/RESULTS.md)).
+and method: [RESULTS.md](https://github.com/forgo/forgo/blob/main/crates/forgo_lib_semver_bench/RESULTS.md)).
 
 **Compliance.** Versions are checked against the SemVer 2.0.0 BNF on
 40,000 generated and mutated inputs. npm ranges are checked against

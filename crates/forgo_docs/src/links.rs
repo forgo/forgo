@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 /// The repository's address.
-pub const REPOSITORY: &str = "https://github.com/forgo/forgo-rust";
+pub const REPOSITORY: &str = "https://github.com/forgo/forgo";
 
 /// Follows links, remembering each document's headings.
 pub struct Links<'w> {

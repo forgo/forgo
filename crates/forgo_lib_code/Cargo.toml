@@ -6,7 +6,7 @@ rust-version = "1.88"
 publish = false
 license = "MIT"
 description = "A headless code editor core: a document kept highlighted as it is edited, with VS Code's editing rules, brackets, folding and outline. Safe Rust, no dependencies outside this repository."
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]

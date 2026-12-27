@@ -1,11 +1,11 @@
 # How it compares
 
 Against the highlighters people use from Rust, and Shiki, measured by
-[forgo_lib_syntax_highlight_bench](https://github.com/forgo/forgo-rust/tree/main/crates/forgo_lib_syntax_highlight_bench).
+[forgo_lib_syntax_highlight_bench](https://github.com/forgo/forgo/tree/main/crates/forgo_lib_syntax_highlight_bench).
 The numbers are from one quick run on a laptop in use (Apple M2 Max, Rust
 1.100.0, December 17, 2026); a final report needs three on an idle machine.
 The full tables, why each tie and loss is one, and how to run it yourself:
-[RESULTS.md](https://github.com/forgo/forgo-rust/blob/main/crates/forgo_lib_syntax_highlight_bench/RESULTS.md).
+[RESULTS.md](https://github.com/forgo/forgo/blob/main/crates/forgo_lib_syntax_highlight_bench/RESULTS.md).
 
 ## The colours
 

@@ -1,11 +1,11 @@
 # How it compares
 
 Every Rust YAML library in use on crates.io, measured by
-[forgo_lib_yaml_bench](https://github.com/forgo/forgo-rust/tree/main/crates/forgo_lib_yaml_bench).
+[forgo_lib_yaml_bench](https://github.com/forgo/forgo/tree/main/crates/forgo_lib_yaml_bench).
 The numbers are from one run on a laptop in use (Apple M2 Max, Rust 1.100.0,
 November 29, 2026); a final report needs three on an idle machine. The full
 tables, why each tie and loss is one, and how to run it yourself:
-[RESULTS.md](https://github.com/forgo/forgo-rust/blob/main/crates/forgo_lib_yaml_bench/RESULTS.md).
+[RESULTS.md](https://github.com/forgo/forgo/blob/main/crates/forgo_lib_yaml_bench/RESULTS.md).
 
 ## Compliance
 

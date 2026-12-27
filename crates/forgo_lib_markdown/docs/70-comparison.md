@@ -1,11 +1,11 @@
 # How it compares
 
 Against the other Rust Markdown crates, measured by
-[forgo_lib_markdown_bench](https://github.com/forgo/forgo-rust/tree/main/crates/forgo_lib_markdown_bench).
+[forgo_lib_markdown_bench](https://github.com/forgo/forgo/tree/main/crates/forgo_lib_markdown_bench).
 The numbers are from one quick run on a laptop in use (Apple M2 Max, Rust
 1.100.0, December 14, 2026); a final report needs three on an idle machine.
 The full tables, why each tie and loss is one, and how to run it yourself:
-[RESULTS.md](https://github.com/forgo/forgo-rust/blob/main/crates/forgo_lib_markdown_bench/RESULTS.md).
+[RESULTS.md](https://github.com/forgo/forgo/blob/main/crates/forgo_lib_markdown_bench/RESULTS.md).
 
 ## Compliance
 

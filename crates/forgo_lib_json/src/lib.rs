@@ -58,7 +58,7 @@
 //!
 //! No dependencies, no `unsafe`. Passes all of JSONTestSuite. Examples,
 //! compliance details and comparisons with other crates are in the
-//! [README](https://github.com/forgo/forgo-rust/tree/HEAD/crates/forgo_lib_json#readme).
+//! [README](https://github.com/forgo/forgo/tree/HEAD/crates/forgo_lib_json#readme).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

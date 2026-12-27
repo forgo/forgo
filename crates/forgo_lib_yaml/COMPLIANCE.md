@@ -32,8 +32,8 @@ empty.
 ## Other libraries
 
 The same suite run through every Rust YAML library in use, with default
-options, by [forgo_lib_yaml_bench](https://github.com/forgo/forgo-rust/tree/main/crates/forgo_lib_yaml_bench) on November
-23, 2026 ([full results](https://github.com/forgo/forgo-rust/blob/main/crates/forgo_lib_yaml_bench/RESULTS.md)).
+options, by [forgo_lib_yaml_bench](https://github.com/forgo/forgo/tree/main/crates/forgo_lib_yaml_bench) on November
+23, 2026 ([full results](https://github.com/forgo/forgo/blob/main/crates/forgo_lib_yaml_bench/RESULTS.md)).
 
 Loaders, out of 308 valid cases, 94 invalid cases and 279 with
 expected JSON:

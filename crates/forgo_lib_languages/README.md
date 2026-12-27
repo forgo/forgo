@@ -62,7 +62,7 @@ Not yet on crates.io: use it from this repository.
 
 ```toml
 [dependencies]
-forgo_lib_languages = { git = "https://github.com/forgo/forgo-rust" }
+forgo_lib_languages = { git = "https://github.com/forgo/forgo" }
 ```
 
 ## Licence

@@ -47,7 +47,7 @@
 //! No other dependencies, no `unsafe`. Passes all of toml-test, TOML's
 //! official suite, for both versions. Guides by task, compliance details and
 //! comparisons with other crates start from the
-//! [README](https://github.com/forgo/forgo-rust/tree/HEAD/crates/forgo_lib_toml#readme).
+//! [README](https://github.com/forgo/forgo/tree/HEAD/crates/forgo_lib_toml#readme).
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

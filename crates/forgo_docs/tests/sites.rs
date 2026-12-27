@@ -56,7 +56,7 @@ fn links_lead_to_pages_files_and_headings() {
     );
     let (page, problems) = html(&w, "a/index.html");
     assert_eq!(problems, []);
-    let github = "https://github.com/forgo/forgo-rust";
+    let github = "https://github.com/forgo/forgo";
     for (n, href) in [
         (1, "compliance.html#the-rules"),
         (2, "../b-wasm/index.html"),

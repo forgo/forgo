@@ -6,7 +6,7 @@ rust-version = "1.88"
 publish = false
 license = "MIT"
 description = "Markdown for Rust: CommonMark and GitHub Flavored Markdown as a tree that knows where everything is written, and HTML. No dependencies, no unsafe."
-repository = "https://github.com/forgo/forgo-rust"
+repository = "https://github.com/forgo/forgo"
 readme = "README.md"
 
 [dependencies]

@@ -1,6 +1,6 @@
 # forgo
 
-![GitHub contributors](https://img.shields.io/github/contributors/forgo/forgo-rust)
+![GitHub contributors](https://img.shields.io/github/contributors/forgo/forgo)
 
 The forgo libraries on the command line, and their plugins.
 
