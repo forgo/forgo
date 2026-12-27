@@ -1,7 +1,7 @@
 # The foundation plan
 
-The plan for forgo-rust's shared foundation, and for the port of
-pngcrypt (a Deno proof of concept) into forgo-rust. It is kept here so
+The plan for the Rust workspace's shared foundation, and for the port of
+pngcrypt (a Deno proof of concept) into it. It is kept here so
 the work can stop and start again. [ARCHITECTURE.md](ARCHITECTURE.md)
 maps the crates; this file says what's done, what's next and how each
 step is made.
