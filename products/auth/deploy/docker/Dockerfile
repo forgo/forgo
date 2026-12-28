@@ -39,6 +39,7 @@ COPY mk/ mk/
 COPY libs/ libs/
 COPY tools/ tools/
 COPY third_party/ third_party/
+COPY scripts/ scripts/
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 
 # Static libpq needs its own dependencies, and the variants of two that are

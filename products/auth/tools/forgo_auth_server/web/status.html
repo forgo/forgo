@@ -1,14 +1,16 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-{{> partials/meta.html}}
 <title>{{title}} &middot; forgo</title>
+{{> partials/head.html}}
 </head>
 <body>
-<div class="narrow text-center">
+<main class="page">
+<header>
 <h1>{{title}}</h1>
 <p>{{body}}</p>
-{{#if link_href}}<p><a href="{{link_href}}">{{link_text}}</a></p>{{/if}}
-</div>
+</header>
+{{#if link_href}}<p class="note"><a href="{{link_href}}">{{link_text}}</a></p>{{/if}}
+</main>
 </body>
 </html>

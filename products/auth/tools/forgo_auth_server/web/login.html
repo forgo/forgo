@@ -1,32 +1,23 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>forgo &middot; Login</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2L4 8v8c0 7.7 5.1 14.9 12 16 6.9-1.1 12-8.3 12-16V8L16 2z' fill='%236d9cff'/></svg>">
-<link rel="stylesheet" href="/static/theme/forgo-theme.css">
-<link rel="stylesheet" href="/static/style.css">
-<script src="/static/theme.js"></script>
+{{> partials/head.html}}
 </head>
 <body>
-<div class="narrow">
-<div class="text-center">
-  <h1>forgo</h1>
-  <p class="subtitle">Enter your admin token to continue.</p>
-</div>
+<main class="page">
+<header>
+<h1>forgo</h1>
+<p>Enter your admin token to continue.</p>
+</header>
+<forgo-card>
 <form method="POST" action="/admin/login">
-<div class="card mt-6">
-  <div class="form-row">
-    <label for="token">Admin Token</label>
-    <forgo-input type="password" name="token" id="token" placeholder="paste your token" autofocus></forgo-input>
-  </div>
-  <div class="form-actions">
-    <button type="submit" class="btn-primary w-full">Sign In</button>
-  </div>
-</div>
+<forgo-form-field label="Admin token">
+<forgo-input type="password" name="token" id="token" autocomplete="off" required autofocus></forgo-input>
+</forgo-form-field>
+<forgo-button variant="solid" intent="accent" full-width>Sign In</forgo-button>
 </form>
-</div>
-<script type="module" src="/static/components.js"></script>
+</forgo-card>
+</main>
 </body>
 </html>

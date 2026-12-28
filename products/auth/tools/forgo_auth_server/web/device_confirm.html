@@ -1,42 +1,36 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Device Verification &middot; forgo</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2L4 8v8c0 7.7 5.1 14.9 12 16 6.9-1.1 12-8.3 12-16V8L16 2z' fill='%236d9cff'/></svg>">
-<link rel="stylesheet" href="/static/theme/forgo-theme.css">
-<link rel="stylesheet" href="/static/style.css">
-<script src="/static/theme.js"></script>
+{{> partials/head.html}}
 </head>
 <body>
-<div class="narrow">
-<div class="text-center">
-  <h1>Connect This Device?</h1>
-  <p class="subtitle">Approve only if you started this yourself, on a device in front of you that shows the code below. It will have access to your account.</p>
-</div>
-<div class="box mt-6">
-  <div class="consent-detail">
-    <span class="consent-label">Code</span>
-    <span class="consent-value">{{user_code}}</span>
-  </div>
-  <div class="consent-detail">
-    <span class="consent-label">Client</span>
-    <span class="consent-value">{{client_id}}</span>
-  </div>
-  <div class="consent-detail">
-    <span class="consent-label">Scope</span>
-    <span class="consent-value">{{scope_shown}}</span>
-  </div>
-</div>
+<main class="page">
+<header>
+<h1>Connect This Device?</h1>
+<p>Approve only if you started this yourself, on a device in front of you that shows the code below. It will have access to your account.</p>
+</header>
+<forgo-card>
+<dl class="facts">
+<div><dt>Code</dt><dd>{{user_code}}</dd></div>
+<div><dt>Client</dt><dd>{{client_id}}</dd></div>
+<div><dt>Scope</dt><dd>{{scope_shown}}</dd></div>
+</dl>
+</forgo-card>
+<div class="actions">
 <form method="POST" action="/oauth/device">
 <input type="hidden" name="user_code" value="{{user_code}}">
 <input type="hidden" name="scope" value="{{scope}}">
-<div class="consent-actions">
-  <button type="submit" name="answer" value="approve" class="btn-primary">Approve</button>
-  <button type="submit" name="answer" value="deny">Deny</button>
-</div>
+<input type="hidden" name="answer" value="deny">
+<forgo-button full-width>Deny</forgo-button>
+</form>
+<form method="POST" action="/oauth/device">
+<input type="hidden" name="user_code" value="{{user_code}}">
+<input type="hidden" name="scope" value="{{scope}}">
+<input type="hidden" name="answer" value="approve">
+<forgo-button variant="solid" intent="accent" full-width>Approve</forgo-button>
 </form>
 </div>
+</main>
 </body>
 </html>

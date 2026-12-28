@@ -100,7 +100,7 @@ include mk/store.mk
 .PHONY: coverage
 
 # Dev targets
-.PHONY: fmt fmt-check lint help demo seed bootstrap install-hooks install test-go watch test-cluster dev
+.PHONY: ui-modules fmt fmt-check lint help demo seed bootstrap install-hooks install test-go watch test-cluster dev
 
 all: libs $(TOOLS)
 
@@ -198,6 +198,20 @@ $(EMBED): tools/embed/embed.c
 
 WEB_DIR   := $(TOOLS_DIR)/forgo_auth_server/web
 
+# forgo-ui: a pinned release, fetched once and kept when `make clean` runs. Only
+# the files the pages load are embedded: web/ui-modules.txt has them, and
+# `make ui-modules` writes it anew.
+UI         := .cache/forgo-ui
+UI_FETCHED := $(UI)/.sha256
+UI_FILES   := $(shell cat $(WEB_DIR)/ui-modules.txt)
+UI_ARGS    := $(foreach f,$(UI_FILES),$(UI)/$(f):/static/ui/$(f))
+
+$(UI_FETCHED): scripts/fetch-forgo-ui.sh
+	@scripts/fetch-forgo-ui.sh $(UI) && touch $@
+
+ui-modules: $(UI_FETCHED)
+	scripts/ui-modules.py $(UI) > $(WEB_DIR)/ui-modules.txt
+
 # Vendored forgo-ui library (pinned via scripts/sync-forgo-ui.sh). Each .js
 # is embedded at a URL that mirrors its on-disk path under web/, so the
 # library's relative-import graph resolves unchanged once served.
@@ -212,10 +226,13 @@ WEB_FILES := $(wildcard $(WEB_DIR)/*.html $(WEB_DIR)/*.css $(WEB_DIR)/*.js) \
               $(VENDOR_UI)/theme/forgo-theme.css
 WEB_GEN   := $(BUILD)/gen/web_assets.c
 
-$(WEB_GEN): $(EMBED) $(WEB_FILES)
+$(WEB_GEN): $(EMBED) $(WEB_FILES) $(UI_FETCHED) $(WEB_DIR)/ui-modules.txt $(wildcard $(WEB_DIR)/partials/*.html)
 	@mkdir -p $(BUILD)/gen
 	$(EMBED) \
 		$(WEB_DIR)/style.css:/static/style.css \
+		$(WEB_DIR)/pages.css:/static/pages.css \
+		$(WEB_DIR)/ui.js:/static/ui.js \
+		$(UI_ARGS) \
 		$(VENDOR_UI)/theme/forgo-theme.css:/static/theme/forgo-theme.css \
 		$(WEB_DIR)/admin.html:/admin/ \
 		$(WEB_DIR)/admin.js:/static/admin.js \
@@ -357,7 +374,7 @@ test-logins: forgo-auth-server
 	@python3 tests/test_logins.py
 
 # What the pages are made of. Needs no server.
-test-web:
+test-web: $(UI_FETCHED)
 	@python3 tests/test_web.py
 
 test-security: forgo-auth-server

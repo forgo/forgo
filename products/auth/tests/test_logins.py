@@ -80,7 +80,7 @@ def test_lockout(_):
           not login("ann", good, browser="x" + browser)[2], other[-200:])
     _, page, cookies, _ = login("ann", good, browser=browser)
     check("... but the user gets in with a browser that is known",
-          cookies.get("forgo_sid") and cookies.get("forgo_browser") == browser, (cookies, re.findall(r"#c00[^<]*<", page)))
+          cookies.get("forgo_sid") and cookies.get("forgo_browser") == browser, (cookies, re.findall(r"<forgo-alert[^<]*<", page)))
     _, _, cookies, _ = login("eve", "", browser=browser)
     eve, _ = enroll(join("eva"))
     both = login("eva", totp(eve, fresh_step()), browser=browser)[2]["forgo_browser"]
@@ -118,7 +118,7 @@ def test_setup(_):
         _, evil, _, _ = request("GET", "/account/totp/setup?return_to=" + urllib.parse.quote(bad, safe=""), cookie=sid)
         check(f"... but not {bad}", "evil" not in evil and "javascript:" not in evil and 'href="/"' in evil)
     _, page, _, _ = request("GET", path, cookie=sid)
-    secret = base64.b32decode(re.search(r"<code>([A-Z2-7]{32})</code>", page)[1])
+    secret = base64.b32decode(re.search(r"<code[^>]*>([A-Z2-7]{32})</code>", page)[1])
     step = fresh_step()
     _, page, _, _ = request("POST", "/account/totp/setup", {"totp_code": "12345", "return_to": to}, sid)
     check("After a wrong code too", path in page.replace("&amp;", "&"), page[-600:])

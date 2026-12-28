@@ -1,17 +1,24 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-{{> partials/meta.html}}
-<title>Recovery Codes</title>
+<title>Recovery Codes &middot; forgo</title>
+{{> partials/head.html}}
 </head>
 <body>
-<div class="narrow">
+<main class="page">
+<header>
 <h1>Save Your Recovery Codes</h1>
-<p>These codes can be used to access your account if you lose your authenticator device. Each code can only be used once.</p>
-<p><strong>Save them now. They will not be shown again.</strong></p>
-<div class="text-mono" style="font-size:1.2em;background:var(--forgo-color-bg-2);padding:var(--forgo-space-4);border-radius:var(--forgo-radius);margin:var(--forgo-space-4) 0;text-align:center;line-height:2">{{codes}}</div>
-{{#if next_link}}<a href="{{next_link}}" class="btn block w-full text-center">I have saved these codes</a>{{/if}}
-{{#if home_link}}<form method="GET" action="/"><button type="submit" class="btn w-full">I have saved these codes</button></form>{{/if}}
+<p>They let you in if you lose your authenticator. Each works once.</p>
+</header>
+<forgo-alert intent="warn">Save them now. They will not be shown again.</forgo-alert>
+<forgo-card>
+<div class="stack">
+<pre class="codes" id="codes">{{codes}}</pre>
+<forgo-copy-button for="codes">Copy all</forgo-copy-button>
 </div>
+</forgo-card>
+{{#if next_link}}<p class="note"><a href="{{next_link}}">I have saved these codes</a></p>{{/if}}
+{{#if home_link}}<p class="note"><a href="/">I have saved these codes</a></p>{{/if}}
+</main>
 </body>
 </html>

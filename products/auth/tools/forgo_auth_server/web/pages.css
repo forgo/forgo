@@ -1,0 +1,52 @@
+/* The pages around the elements of forgo-ui. All colors, sizes and fonts come
+   from its theme. */
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--forgo-bg);
+  color: var(--forgo-fg);
+  font: var(--forgo-font-size-sm) / 1.5 var(--forgo-font-sans);
+}
+
+h1 { margin: 0; font-size: var(--forgo-font-size-lg); line-height: 1.3; }
+p { margin: 0; }
+a { color: var(--forgo-accent-text, var(--forgo-accent)); }
+code { font-family: var(--forgo-font-mono); overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+
+/* One thing to do, in the middle */
+.page {
+  display: grid;
+  gap: var(--forgo-space-5);
+  width: min(100% - 2 * var(--forgo-space-4), 400px);
+  margin-inline: auto;
+  padding-block: clamp(var(--forgo-space-6), 12vh, 120px) var(--forgo-space-8);
+}
+.page > header { display: grid; gap: var(--forgo-space-1); text-align: center; }
+.page > header p, .note { color: var(--forgo-fg-2); text-wrap: balance; }
+.note { text-align: center; }
+
+form, .stack { display: grid; gap: var(--forgo-space-4); }
+.stack forgo-copy-button { justify-self: center; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--forgo-space-3); }
+
+/* What is asked for, before saying yes or no */
+.facts { display: grid; gap: var(--forgo-space-3); margin: 0; }
+.facts dt { color: var(--forgo-fg-muted); font-size: var(--forgo-font-size-xs); }
+.facts dd { margin: 0; color: var(--forgo-fg); font-family: var(--forgo-font-mono); overflow-wrap: anywhere; }
+
+.qr { display: grid; place-items: center; }
+.qr svg { border-radius: var(--forgo-radius-panel); }
+.codes {
+  margin: 0;
+  color: var(--forgo-fg);
+  font: var(--forgo-font-size-base) / 2 var(--forgo-font-mono);
+  text-align: center;
+}
+
+/* Room for the elements until they are there, so that nothing jumps */
+forgo-input:not(:defined), forgo-pin-input:not(:defined), forgo-button:not(:defined) {
+  display: block;
+  min-height: 32px;
+}

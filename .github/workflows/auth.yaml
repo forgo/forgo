@@ -80,7 +80,7 @@ jobs:
           make clean
           make -j"$(nproc)" $FLAGS
       - name: Pages
-        run: make test-web
+        run: make test-web $FLAGS
       - name: Integration tests
         run: make test-integration $FLAGS
       - name: Tests against a running server

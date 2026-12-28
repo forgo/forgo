@@ -1,14 +1,16 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-{{> partials/meta.html}}
 <title>Access Denied &middot; forgo</title>
+{{> partials/head.html}}
 </head>
 <body>
-<div class="narrow text-center">
+<main class="page">
+<header>
 <h1>Access Denied</h1>
 <p>You are signed in as <strong>@{{username}}</strong> but do not have admin access.</p>
-<p class="mt-6"><a href="/account" class="btn btn-primary">Go to Account</a></p>
-</div>
+</header>
+<p class="note"><a href="/account">Go to Account</a></p>
+</main>
 </body>
 </html>

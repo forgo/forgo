@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The pages: what they are made of exists, and text in them stays text."""
 
+import importlib
 import pathlib
 import re
 import shutil
@@ -18,8 +19,12 @@ def check(name, ok, detail=""):
     print(f"  {'PASS' if ok else 'FAIL'} {name}{'' if ok else f': {detail}'}")
 
 
+UI = ROOT / ".cache/forgo-ui"
+
+
 def sources():
-    for p in [*WEB.rglob("*.js"), *WEB.rglob("*.html"), ROOT / "tools/forgo_auth_server/src/main.c"]:
+    embedded = [UI / f for f in (WEB / "ui-modules.txt").read_text().split() if f.endswith(".js")]
+    for p in [*(f for f in embedded if f.exists()), *WEB.rglob("*.js"), *WEB.rglob("*.html"), ROOT / "tools/forgo_auth_server/src/main.c"]:
         if ".old." not in p.name:
             yield p, p.read_text()
 
@@ -33,6 +38,16 @@ for path, text in sources():
             used.setdefault(tag, path.name)
 missing = {t: f for t, f in used.items() if t not in defined}
 check("Every element that the pages use is defined", used and not missing, missing)
+
+# The files of forgo-ui that are embedded are those that the pages load
+if UI.is_dir():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    modules = importlib.import_module("ui-modules").modules(UI)
+    listed = (WEB / "ui-modules.txt").read_text().split()
+    check("ui-modules.txt has what the pages load (make ui-modules)", modules == listed,
+          set(modules) ^ set(listed))
+else:
+    print("  (forgo-ui isn't fetched: its list isn't tested)")
 
 EVIL = """a" data-x='1' <b> & 0"""
 SAFE = "a&quot; data-x=&#39;1&#39; &lt;b&gt; &amp; 0"

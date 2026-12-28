@@ -1452,6 +1452,19 @@ static void handle_device_page(ForgoHttpCtx *ctx) {
                      (const char *)asset_device_html);
 }
 
+/* A device's code as somebody typed it: XXXX-XXXX, whatever the case, and with
+   or without the dash. */
+static void read_user_code(const char *typed, char out[16]) {
+  char plain[9];
+  size_t n = 0;
+  for (const char *p = typed ? typed : ""; *p && n < sizeof(plain); p++)
+    if (isalnum((unsigned char)*p))
+      plain[n++] = (char)toupper((unsigned char)*p);
+  out[0] = '\0';
+  if (n == 8)
+    snprintf(out, 16, "%.4s-%.4s", plain, plain + 4);
+}
+
 /* First the code, then a page that says what is asking and for what, then the
    answer (RFC 8628 section 5.4). */
 static void handle_device_approve(ForgoHttpCtx *ctx) {
@@ -1460,8 +1473,7 @@ static void handle_device_approve(ForgoHttpCtx *ctx) {
     return;
 
   char user_code[16];
-  const char *v = forgo_http_body(ctx, "user_code");
-  snprintf(user_code, sizeof(user_code), "%s", v ? v : "");
+  read_user_code(forgo_http_body(ctx, "user_code"), user_code);
   const char *answer = forgo_http_body(ctx, "answer");
   const char *shown = forgo_http_body(ctx, "scope");
 
@@ -2002,14 +2014,14 @@ static void handle_login_get(ForgoHttpCtx *ctx) {
   send_page(ctx, 200, asset_user_login_html, vars, 2, NULL);
 }
 
+/* What is wrong with a form, over it */
+#define ALERT(text) "<forgo-alert intent=\"danger\" live>" text "</forgo-alert>"
+
 /* Render step-2 error page (back to username entry) */
 static void login_error(ForgoHttpCtx *ctx, const char *return_to,
                         const char *msg) {
   char err[512];
-  snprintf(err, sizeof(err),
-           "<p class=\"text-center\" style=\"color:#c00;margin-top:16px\">"
-           "%s</p>",
-           msg);
+  snprintf(err, sizeof(err), ALERT("%s"), msg);
   char esc_return_to[RETURN_TO_MAX * 6];
   html_escape(return_to, esc_return_to, sizeof(esc_return_to));
   ForgoTplVar vars[] = {{"return_to", esc_return_to}, {"error", err}};
@@ -2595,7 +2607,7 @@ static void handle_totp_setup_post(ForgoHttpCtx *ctx) {
   for (int i = 0; i < FORGO_AUTH_VAULT_CODES; i++) {
     cpos += snprintf(codes_buf + cpos, sizeof(codes_buf) - (size_t)cpos, "%s%s",
                      recovery_codes[i],
-                     (i < FORGO_AUTH_VAULT_CODES - 1) ? "<br>" : "");
+                     (i < FORGO_AUTH_VAULT_CODES - 1) ? "\n" : "");
   }
   forgo_crypto_wipe(recovery_codes, sizeof(recovery_codes));
 
@@ -2649,18 +2661,14 @@ static void handle_register_post(ForgoHttpCtx *ctx) {
   }
 
   if (!username[0] || !display_name[0] || !email[0]) {
-    ForgoTplVar vars[] = {
-        {"error", "<p class=\"text-center\" style=\"color:#c00;margin-top:"
-                  "16px\">All fields are required.</p>"}};
+    ForgoTplVar vars[] = {{"error", ALERT("All fields are required.")}};
     send_page(ctx, 200, asset_register_html, vars, 1, NULL);
     return;
   }
 
   if (!name_fits || !forgo_auth_util_is_plain_text(display_name) ||
       !forgo_auth_util_is_email(email)) {
-    ForgoTplVar vars[] = {
-        {"error", "<p class=\"text-center\" style=\"color:#c00;margin-top:"
-                  "16px\">Invalid name or email address.</p>"}};
+    ForgoTplVar vars[] = {{"error", ALERT("Invalid name or email address.")}};
     send_page(ctx, 200, asset_register_html, vars, 1, NULL);
     return;
   }
@@ -2670,9 +2678,7 @@ static void handle_register_post(ForgoHttpCtx *ctx) {
   forgo_auth_admin_check_username(&g_admin, username, avail_json,
                                   sizeof(avail_json));
   if (!strstr(avail_json, "\"available\"")) {
-    ForgoTplVar vars[] = {
-        {"error", "<p class=\"text-center\" style=\"color:#c00;margin-top:"
-                  "16px\">Username is not available.</p>"}};
+    ForgoTplVar vars[] = {{"error", ALERT("Username is not available.")}};
     send_page(ctx, 200, asset_register_html, vars, 1, NULL);
     return;
   }
@@ -2697,9 +2703,7 @@ static void handle_register_post(ForgoHttpCtx *ctx) {
 
   /* Encrypt the address, and hash it to find duplicates */
   if (forgo_auth_vault_set_email(&g_vault, u, email) != 0) {
-    ForgoTplVar vars[] = {
-        {"error", "<p class=\"text-center\" style=\"color:#c00;margin-top:"
-                  "16px\">Invalid email address.</p>"}};
+    ForgoTplVar vars[] = {{"error", ALERT("Invalid email address.")}};
     send_page(ctx, 200, asset_register_html, vars, 1, NULL);
     return;
   }
@@ -2765,18 +2769,15 @@ static void handle_invite_get(ForgoHttpCtx *ctx) {
   const char *reserved = inv->reserved_username;
   const char *readonly = reserved[0] ? "readonly" : "";
   const char *label = reserved[0] ? "Your Username" : "Choose a Username";
-  const char *extra_style =
-      reserved[0] ? ";color:var(--fg-3);cursor:not-allowed" : "";
 
   ForgoTplVar inv_vars[] = {
       {"code", code},
       {"username_label", label},
       {"username", reserved[0] ? reserved : ""},
       {"readonly", readonly[0] ? readonly : NULL},
-      {"extra_style", extra_style[0] ? extra_style : NULL},
       {"error", NULL},
   };
-  send_page(ctx, 200, asset_invite_html, inv_vars, 6, NULL);
+  send_page(ctx, 200, asset_invite_html, inv_vars, 5, NULL);
 }
 
 static void http_status_page(ForgoHttpCtx *ctx, int status, const char *title,
@@ -3046,7 +3047,7 @@ static void handle_invite_post(ForgoHttpCtx *ctx) {
   for (int i = 0; i < FORGO_AUTH_VAULT_CODES; i++) {
     cpos2 += snprintf(codes_buf + cpos2, sizeof(codes_buf) - (size_t)cpos2,
                       "%s%s", recovery_codes[i],
-                      (i < FORGO_AUTH_VAULT_CODES - 1) ? "<br>" : "");
+                      (i < FORGO_AUTH_VAULT_CODES - 1) ? "\n" : "");
   }
   forgo_crypto_wipe(recovery_codes, sizeof(recovery_codes));
 
