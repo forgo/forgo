@@ -1,47 +1,36 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-{{> partials/meta.html}}
 <title>Sign In &middot; forgo</title>
+{{> partials/head.html}}
+<script src="/static/login_totp.js" defer></script>
 </head>
 <body>
-<div class="narrow">
-<div class="text-center">
+<main class="page">
+<header>
 <h1>Welcome back, @{{username}}</h1>
-<p class="subtitle">Enter your authenticator code.</p>
-</div>
-<div class="box mt-6">
-<div id="totp-form">
-<form method="POST" action="/login">
+<p><span id="login-how">Enter your authenticator code.</span></p>
+</header>
+<forgo-card>
+<form method="POST" action="/login" id="totp-form">
 <input type="hidden" name="_u" value="{{username}}">
 <input type="hidden" name="_r" value="{{return_to}}">
-<div class="form-row">
-<label for="totp_code">Authenticator Code</label>
-<input type="text" id="totp_code" name="totp_code" placeholder="000000" autocomplete="one-time-code" inputmode="numeric" maxlength="6" pattern="\d{6}" required class="code-input" autofocus>
-</div>
-<div class="form-actions mt-6">
-<button type="submit" class="btn-primary w-full">Sign In</button>
-</div>
+<forgo-form-field label="Authenticator code">
+<forgo-pin-input name="totp_code" id="totp_code" group="3" required autofocus auto-submit></forgo-pin-input>
+</forgo-form-field>
+<forgo-button variant="solid" intent="accent" full-width>Sign In</forgo-button>
+{{#if email_fallback}}<p class="note"><a href="#" id="email-fallback-link" data-username="{{enc_username}}">Use email code instead</a></p>{{/if}}
 </form>
-{{#if email_fallback}}<p class="text-center text-sm mt-4"><a href="#" class="link-muted" id="email-fallback-link" data-username="{{enc_username}}">Use email code instead</a></p>{{/if}}
-</div>
-<div id="email-form" style="display:none">
-<form method="POST" action="/login">
+<form method="POST" action="/login" id="email-form" hidden>
 <input type="hidden" name="_u" value="{{username}}">
 <input type="hidden" name="_r" value="{{return_to}}">
-<p class="text-center" id="email-note">A code was sent to your email.</p>
-<div class="form-row">
-<label for="email_code">Email Code</label>
-<input type="text" id="email_code" name="email_code" placeholder="ABCD2345" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="10" required class="code-input" autofocus>
-</div>
-<div class="form-actions mt-6">
-<button type="submit" class="btn-primary w-full">Verify Code</button>
-</div>
+<forgo-form-field label="Email code">
+<forgo-pin-input name="email_code" id="email_code" length="8" group="4" characters="any" uppercase required></forgo-pin-input>
+</forgo-form-field>
+<forgo-button variant="solid" intent="accent" full-width>Verify Code</forgo-button>
 </form>
-</div>
-</div>
-<p class="text-center text-sm text-muted mt-4"><a href="/recover" class="link-muted">Lost your authenticator?</a></p>
-</div>
-<script src="/static/login_totp.js"></script>
+</forgo-card>
+<p class="note"><a href="/recover">Lost your authenticator?</a></p>
+</main>
 </body>
 </html>

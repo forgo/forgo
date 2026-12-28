@@ -17,7 +17,7 @@
 #
 # It listens on FORGO_AUTH_PORT, 8080 if that isn't set.
 #
-# The image has about 3 MB, or 10 MB with PostgreSQL.
+# The image has about 4 MB, or 12 MB with PostgreSQL.
 # =============================================================================
 
 # -- Build stage --------------------------------------------------------------
@@ -39,6 +39,7 @@ COPY mk/ mk/
 COPY libs/ libs/
 COPY tools/ tools/
 COPY third_party/ third_party/
+COPY scripts/ scripts/
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 
 # Static libpq needs its own dependencies, and the variants of two that are

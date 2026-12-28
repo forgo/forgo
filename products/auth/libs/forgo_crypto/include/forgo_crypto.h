@@ -100,6 +100,11 @@ int forgo_crypto_totp_generate(const uint8_t *key, size_t key_len,
  */
 int forgo_crypto_random_bytes(void *buf, size_t len);
 
+/* Close the source of random bytes, where it is a file (macOS); the next use
+   opens it again. For a child process, before it closes every file it has: a
+   connection that got the same number would be read for them. */
+void forgo_crypto_random_close(void);
+
 /* ---- Keys as text ---- */
 
 /*

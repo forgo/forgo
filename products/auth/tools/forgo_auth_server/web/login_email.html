@@ -1,29 +1,26 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-{{> partials/meta.html}}
 <title>Enter Code &middot; forgo</title>
+{{> partials/head.html}}
 </head>
 <body>
-<div class="narrow">
-<div class="text-center">
+<main class="page">
+<header>
 <h1>Check Your Email</h1>
-<p class="subtitle">We sent a code to the address of your account</p>
-</div>
-<div class="box mt-6">
+<p>We sent a code to the address of your account</p>
+</header>
+<forgo-card>
 <form method="POST" action="/login">
 <input type="hidden" name="_u" value="{{username}}">
 <input type="hidden" name="_r" value="{{return_to}}">
-<div class="form-row">
-<label for="email_code">Login Code</label>
-<input type="text" id="email_code" name="email_code" placeholder="ABCD2345" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="10" required class="code-input">
-</div>
-<div class="form-actions mt-6">
-<button type="submit" class="btn-primary w-full">Verify Code</button>
-</div>
+<forgo-form-field label="Login code">
+<forgo-pin-input name="email_code" id="email_code" length="8" group="4" characters="any" uppercase required autofocus></forgo-pin-input>
+</forgo-form-field>
+<forgo-button variant="solid" intent="accent" full-width>Verify Code</forgo-button>
 </form>
-</div>
-<p class="text-center text-sm text-muted mt-4"><a href="/login" class="link-muted">Back to sign in</a></p>
-</div>
+</forgo-card>
+<p class="note"><a href="/login">Back to sign in</a></p>
+</main>
 </body>
 </html>
