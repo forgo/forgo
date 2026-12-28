@@ -68,11 +68,11 @@
 </section>
 
 <section id="delete">
-<h2>Delete account</h2>
-<form method="POST" action="/account/delete" class="danger" id="delete-form">
-<p>Your profile and your access to every app go at once. This can't be undone.</p>
-<forgo-button intent="danger" type="button" id="delete-account">Delete my account&hellip;</forgo-button>
-</form>
+<forgo-card class="last-resort" heading="Delete your account" heading-level="2">
+Your profile and your access to every app go at once. This can't be undone.
+<forgo-button slot="footer" intent="danger" id="delete-account">Delete account&hellip;</forgo-button>
+</forgo-card>
+<form method="POST" action="/account/delete" id="delete-form" hidden></form>
 </section>
 </main>
 </forgo-layout>

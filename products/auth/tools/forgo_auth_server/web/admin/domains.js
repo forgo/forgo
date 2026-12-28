@@ -1,7 +1,7 @@
 /* Domains: the applications people sign in to, each with its clients, what they
    may ask for, and its links. */
 import {
-  api, act, at, sure, el, heading, button, main, badge, item, more, field, input, toggle, options,
+  api, act, at, sure, sureByName, lastResort, el, heading, button, main, badge, item, more, field, input, toggle, options,
   count, openPanel, closePanel, askInPanel, showOnce, ForgoToast,
 } from './lib.js';
 
@@ -108,16 +108,17 @@ function editClient(c, again) {
     if (r.client_secret) secret(c.client_id, r.client_secret);
     else { closePanel(); ForgoToast.ok('Client changed'); }
   });
-  form.after(el('section', { class: 'apart' },
-    c.confidential && el('div', { class: 'split' }, el('p', {}, 'The secret it has now stops working at once.'), button('New secret\u2026', async () => {
-      if (!(await sure('Until the server has the new one, it can\u2019t get tokens.', `Make a new secret for ${c.client_id}?`, 'Make a new secret'))) return;
-      const r = await api('PUT', path, { regenerate_secret: true }).catch((e) => ForgoToast.err(e.message));
-      if (r?.client_secret) secret(c.client_id, r.client_secret);
-    }, { size: 'sm' })),
-    el('div', { class: 'split' }, el('p', {}, 'People can\u2019t sign in through it any more.'), button('Delete client\u2026', async () => {
+  form.after(el('div', { class: 'stack apart' },
+    c.confidential && el('forgo-card', { heading: 'Make a new secret', 'heading-level': 2 }, 'The one it has now stops working at once.',
+      button('New secret\u2026', async () => {
+        if (!(await sure('Until the server has the new one, it can\u2019t get tokens.', `Make a new secret for ${c.client_id}?`, 'Make a new secret'))) return;
+        const r = await api('PUT', path, { regenerate_secret: true }).catch((e) => ForgoToast.err(e.message));
+        if (r?.client_secret) secret(c.client_id, r.client_secret);
+      }, { slot: 'footer' })),
+    lastResort('Delete this client', 'People can\u2019t sign in through it any more.', 'Delete client', async () => {
       if (await sure('People can\u2019t sign in through it any more.', `Delete ${c.client_id}?`, 'Delete client')
         && await act(() => api('DELETE', path), `${c.client_id} is deleted`)) { closePanel(); again(); }
-    }, { size: 'sm', intent: 'danger' }))));
+    })));
 }
 
 /* ── Permissions: which role may do what ──────────────────────────── */
@@ -206,9 +207,8 @@ async function settings(d, again, go) {
   toggle('members_only', 'Only people with a role may sign in', d.members_only),
   el('div', { class: 'row' }, el('forgo-button', { variant: 'solid', intent: 'accent' }, 'Save')));
   return [null, el('forgo-card', { class: 'form' }, form),
-    el('div', { class: 'danger' }, el('p', {}, 'Its clients, scopes and roles go with it, and nobody can sign in to it any more.'),
-      button('Delete domain\u2026', async () => {
-        if (await sure('Its clients, scopes and roles go with it. This can\u2019t be undone.', `Delete ${d.display_name || d.domain_id}?`, 'Delete domain')
-          && await act(() => api('DELETE', domain(d.domain_id)), 'Domain deleted')) go('/admin/domains');
-      }, { intent: 'danger' }))];
+    lastResort('Delete this domain', 'Its clients, scopes and roles go with it, and nobody can sign in to it any more.', 'Delete domain', async () => {
+      if (await sureByName('Its clients, scopes and roles go with it, and nobody can sign in to it any more. This can\u2019t be undone.', `Delete ${d.display_name || d.domain_id}?`, d.domain_id)
+        && await act(() => api('DELETE', domain(d.domain_id)), 'Domain deleted')) go('/admin/domains');
+    })];
 }

@@ -24,7 +24,7 @@ forgoNameCheck(username, $('username-field'), $('username-save'), (name) => !nam
 $('delete-account').addEventListener('click', async () => {
   const sure = await ForgoConfirm.show(
     'Your profile and your access to every app go at once. This can\u2019t be undone.',
-    { title: 'Delete your account?', intent: 'danger', confirmText: 'Delete my account' });
+    { title: `Delete @${current}?`, intent: 'danger', confirmText: 'Delete account' });
   if (sure) $('delete-form').submit();
 });
 

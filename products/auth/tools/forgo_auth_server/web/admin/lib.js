@@ -3,7 +3,7 @@
 import { ForgoToast } from '/static/ui/src/components/toast/toast.js';
 import { useFields } from '/static/ui/src/shared/fields.js';
 import { writeDelimited } from '/static/ui/src/shared/delimited.js';
-import { ForgoConfirm } from '/static/ui/src/components/modal/modal.js';
+import { ForgoConfirm, ForgoPrompt } from '/static/ui/src/components/modal/modal.js';
 
 /* What tables' searches and filters are made of. src/fields.js of forgo-ui would
    bring every kind of field; these two are here already. */
@@ -57,6 +57,15 @@ export async function act(doing, done, options) {
 export const sure = (text, title, confirmText) =>
   ForgoConfirm.show(text, { title, confirmText, intent: 'danger' });
 
+/* The same for what cuts off many: only once its name is typed */
+export async function sureByName(text, title, name) {
+  const typed = await ForgoPrompt.show(`${text} To go on, type ${name}.`, { title, placeholder: name, confirmText: 'Delete', intent: 'danger' });
+  if (typed === null) return false;
+  if (typed.trim() === name) return true;
+  ForgoToast.err(`That isn\u2019t ${name}. Nothing was deleted.`);
+  return false;
+}
+
 /* ── Pieces of page ───────────────────────────────────────────────── */
 
 /* el('a', { href: '/x', onclick: f }, 'text', node…). Attributes that are false
@@ -92,6 +101,10 @@ export function heading(title, text, ...actions) {
   return el('div', { class: 'heading' },
     el('div', {}, el('h1', {}, title), text && el('p', {}, text)), ...actions);
 }
+
+/* What can't be taken back: always last, and as wide as what is over it */
+export const lastResort = (title, text, action, onclick) => el('forgo-card', { class: 'last-resort', heading: title, 'heading-level': 2 },
+  text, button(`${action}\u2026`, onclick, { slot: 'footer', intent: 'danger' }));
 
 /* [name, value, action?]… */
 export const lines = (...rows) => el('dl', { class: 'lines' },
