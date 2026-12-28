@@ -1,38 +1,41 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-{{> partials/meta.html}}
-<title>Set Up Authenticator</title>
+<title>Set Up Authenticator &middot; forgo</title>
+{{> partials/head.html}}
+<script src="/static/qr.js" defer></script>
+<script src="/static/totp_setup.js" defer></script>
 </head>
 <body>
-<div class="narrow">
-<div class="text-center">
-<h1>Set Up Authenticator</h1>
-<p class="subtitle">Scan this QR code with your authenticator app (Google Authenticator, Authy, 1Password, etc.), then enter the 6-digit code below.</p>
+<main class="page">
+<forgo-steps id="steps" current="1" size="sm" aria-label="Setting up"><forgo-step heading="Scan"></forgo-step><forgo-step heading="Confirm"></forgo-step><forgo-step heading="Save codes"></forgo-step></forgo-steps>
+<section class="stack" id="scan">
+<header><h1>Scan This Code</h1>
+<p>with an authenticator app, such as Google Authenticator, Authy or 1Password.</p></header>
+<forgo-card>
+<div class="stack">
+<div id="totp-qr" class="qr" data-otpauth="{{otpauth}}"></div>
+<p class="note"><a href="{{otpauth}}">Open it in an app on this device</a></p>
+<p class="note">Or enter it by hand:<br><code id="totp-key">{{totp_b32}}</code> <forgo-copy-button for="totp-key" label="Copy the key" size="sm"></forgo-copy-button></p>
+<forgo-button variant="solid" intent="accent" full-width type="button" id="scanned">I have scanned it</forgo-button>
 </div>
-<div class="box mt-6 text-center">
-<div id="totp-qr" class="qr-wrap" data-otpauth="{{otpauth}}"></div>
-<p class="text-sm text-muted mt-3">Or enter manually: <code>{{totp_b32}}</code></p>
+</forgo-card>
+<p class="note">It is safer than codes by email, and works offline. <a href="{{skip_to}}">Skip for now</a></p>
+</section>
+<section class="stack" id="confirm" hidden>
+<header><h1>Enter Its Code</h1>
+<p>The app shows six digits, which change every half minute.</p></header>
+<forgo-card>
 <form method="POST" action="/account/totp/setup" autocomplete="off">
 <input type="hidden" name="return_to" value="{{return_to}}">
-<div class="form-row mt-4">
-<label for="totp_code">Verify Authenticator Code</label>
-<input type="text" id="totp_code" name="totp_code" placeholder="000000" autocomplete="off" inputmode="numeric" maxlength="6" pattern="\d{6}" required class="code-input">
-</div>
-<div class="form-actions mt-6">
-<button type="submit" class="btn-primary w-full">Complete Setup</button>
-</div>
+<forgo-form-field label="Code from the app">
+<forgo-pin-input name="totp_code" id="totp_code" group="3" autocomplete="off" required auto-submit></forgo-pin-input>
+</forgo-form-field>
+<forgo-button variant="solid" intent="accent" full-width>Confirm</forgo-button>
 </form>
-<div class="card mt-4 text-left">
-<strong>Why set up an authenticator?</strong><br>
-An authenticator app provides faster, more secure sign-ins than email codes. It works offline and protects against email compromise.
-</div>
-<div class="text-center mt-3">
-<a href="{{skip_to}}" class="link-muted text-sm">Skip for now (continue with email codes)</a>
-</div>
-</div>
-<script src="/static/qr.js"></script>
-<script src="/static/totp_setup.js"></script>
-</div>
+</forgo-card>
+<p class="note"><a href="#scan" id="again">Show the code to scan again</a></p>
+</section>
+</main>
 </body>
 </html>

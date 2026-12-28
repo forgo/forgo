@@ -1,4 +1,0 @@
-tag=v0.1.0
-commit=b91224f5212303fa24897792bf4af95d76a0a6a2
-remote=git@github.com:forgo/forgo-ui.git
-patched=src/shared/escape.js from commit baed81c: it escapes quotes. In no release yet

@@ -4,6 +4,7 @@
 See authserver.py for STORE.
 """
 
+import contextlib
 import hmac
 import http.server
 import json
@@ -70,7 +71,7 @@ def test_slow(_):
 
 def test_rude(server):
     for i in range(60):
-        s = connect(b"GET /static/admin.js HTTP/1.1\r\n\r\n")
+        s = connect(b"GET /static/admin/users.js HTTP/1.1\r\n\r\n")
         s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         if i % 2:
             s.recv(1)
@@ -281,6 +282,42 @@ def test_log(server):
     check("... nor anything for the terminal to obey", "\x1b[2J" not in log)
 
 
+def mail_server(got):
+    """A mail server for one mail, whose lines go into the list. Returns its port."""
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def serve():
+        with listener, listener.accept()[0] as s, s.makefile("rb") as lines:
+            s.settimeout(20)
+            s.sendall(b"220 hello\r\n")
+            body = False
+            for line in lines:
+                line = line.rstrip(b"\r\n").decode()
+                got.append(line)
+                if body and line != ".":
+                    continue
+                body = line == "DATA"
+                s.sendall(b"354 go on\r\n" if body else b"250 ok\r\n")
+
+    def until_it_leaves():
+        with contextlib.suppress(ConnectionError):
+            serve()
+
+    threading.Thread(target=until_it_leaves, daemon=True).start()
+    return listener.getsockname()[1]
+
+
+def test_mail_arrives(server):
+    api("POST", "/api/v1/users", {"username": "moe", "display_name": "Moe",
+                                  "email": "moe@example.com", "email_verified": True})
+    request("POST", "/login", {"username": "moe"})
+    end = time.monotonic() + 15
+    while "." not in MAIL and time.monotonic() < end:
+        time.sleep(0.1)
+    check("A login code sent by SMTP arrives", "RCPT TO:<moe@example.com>" in MAIL and
+          "." in MAIL and re.search(r"\b[2-9A-Z]{8}\b", "\n".join(MAIL)), MAIL)
+
+
 def test_dead_mail_server(_):
     verified("finn")
     start = time.monotonic()
@@ -298,6 +335,9 @@ run([test_slow, test_rude, test_framing, test_pages, test_methods, test_long_lis
     email_webhook=f"http://127.0.0.1:{hook.server_port}/", email_webhook_secret=SECRET)
 
 silent = socket.create_server(("127.0.0.1", 0))
+MAIL = []
+run([test_mail_arrives], smtp_host="127.0.0.1", smtp_port=mail_server(MAIL),
+    smtp_from="auth@example.com")
 run([test_dead_mail_server], smtp_host="127.0.0.1", smtp_port=silent.getsockname()[1],
     smtp_from="auth@example.com")
 finish()

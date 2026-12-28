@@ -1,4 +1,5 @@
 build/
+.cache/
 .git/
 .github/
 .gitignore
@@ -12,7 +13,8 @@ completions/
 docs/
 examples/
 migrations/
-scripts/
+scripts/*
+!scripts/fetch-forgo-ui.sh
 tests/
 docker-compose.yml
 forgo-auth.example.json

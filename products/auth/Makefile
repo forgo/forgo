@@ -100,7 +100,7 @@ include mk/store.mk
 .PHONY: coverage
 
 # Dev targets
-.PHONY: fmt fmt-check lint help demo seed bootstrap install-hooks install test-go watch test-cluster dev
+.PHONY: ui-modules fmt fmt-check lint help demo seed bootstrap install-hooks install test-go watch test-cluster dev
 
 all: libs $(TOOLS)
 
@@ -198,50 +198,35 @@ $(EMBED): tools/embed/embed.c
 
 WEB_DIR   := $(TOOLS_DIR)/forgo_auth_server/web
 
-# Vendored forgo-ui library (pinned via scripts/sync-forgo-ui.sh). Each .js
-# is embedded at a URL that mirrors its on-disk path under web/, so the
-# library's relative-import graph resolves unchanged once served.
-VENDOR_UI      := $(WEB_DIR)/vendor/forgo-ui
-VENDOR_UI_JS   := $(wildcard $(VENDOR_UI)/src/*.js $(VENDOR_UI)/src/*/*.js $(VENDOR_UI)/src/*/*/*.js)
-VENDOR_UI_ARGS := $(foreach f,$(VENDOR_UI_JS),$(f):/static/$(patsubst $(WEB_DIR)/%,%,$(f)))
+# forgo-ui: a pinned release, fetched once and kept when `make clean` runs. Only
+# the files the pages load are embedded: web/ui-modules.txt has them, and
+# `make ui-modules` writes it anew.
+UI         := .cache/forgo-ui
+UI_FETCHED := $(UI)/.sha256
+UI_FILES   := $(shell cat $(WEB_DIR)/ui-modules.txt)
+UI_ARGS    := $(foreach f,$(UI_FILES),$(UI)/$(f):/static/ui/$(f))
+
+$(UI_FETCHED): scripts/fetch-forgo-ui.sh
+	@scripts/fetch-forgo-ui.sh $(UI) && touch $@
+
+ui-modules: $(UI_FETCHED)
+	scripts/ui-modules.py $(UI)
 
 WEB_FILES := $(wildcard $(WEB_DIR)/*.html $(WEB_DIR)/*.css $(WEB_DIR)/*.js) \
               $(wildcard $(WEB_DIR)/shared/*.js) \
-              $(wildcard $(WEB_DIR)/pages/admin/*.js $(WEB_DIR)/pages/admin/*/*.js) \
-              $(VENDOR_UI_JS) \
-              $(VENDOR_UI)/theme/forgo-theme.css
+              $(wildcard $(WEB_DIR)/admin/*.js)
 WEB_GEN   := $(BUILD)/gen/web_assets.c
 
-$(WEB_GEN): $(EMBED) $(WEB_FILES)
+$(WEB_GEN): $(EMBED) $(WEB_FILES) $(UI_FETCHED) $(WEB_DIR)/ui-modules.txt $(wildcard $(WEB_DIR)/partials/*.html)
 	@mkdir -p $(BUILD)/gen
 	$(EMBED) \
-		$(WEB_DIR)/style.css:/static/style.css \
-		$(VENDOR_UI)/theme/forgo-theme.css:/static/theme/forgo-theme.css \
+		$(WEB_DIR)/pages.css:/static/pages.css \
+		$(WEB_DIR)/ui.js:/static/ui.js \
+		$(WEB_DIR)/shell.js:/static/shell.js \
+		$(WEB_DIR)/name-check.js:/static/name-check.js \
+		$(UI_ARGS) \
 		$(WEB_DIR)/admin.html:/admin/ \
-		$(WEB_DIR)/admin.js:/static/admin.js \
-		$(WEB_DIR)/pages/admin/state.js:/static/pages/admin/state.js \
-		$(WEB_DIR)/pages/admin/util.js:/static/pages/admin/util.js \
-		$(WEB_DIR)/pages/admin/data-table.js:/static/pages/admin/data-table.js \
-		$(WEB_DIR)/pages/admin/overview.js:/static/pages/admin/overview.js \
-		$(WEB_DIR)/pages/admin/sse.js:/static/pages/admin/sse.js \
-		$(WEB_DIR)/pages/admin/logs.js:/static/pages/admin/logs.js \
-		$(WEB_DIR)/pages/admin/domains/domains.js:/static/pages/admin/domains/domains.js \
-		$(WEB_DIR)/pages/admin/domains/domain-detail.js:/static/pages/admin/domains/domain-detail.js \
-		$(WEB_DIR)/pages/admin/domains/domain-clients.js:/static/pages/admin/domains/domain-clients.js \
-		$(WEB_DIR)/pages/admin/domains/domain-scopes.js:/static/pages/admin/domains/domain-scopes.js \
-		$(WEB_DIR)/pages/admin/domains/domain-roles.js:/static/pages/admin/domains/domain-roles.js \
-		$(WEB_DIR)/pages/admin/domains/domain-links.js:/static/pages/admin/domains/domain-links.js \
-		$(WEB_DIR)/pages/admin/users/users.js:/static/pages/admin/users/users.js \
-		$(WEB_DIR)/pages/admin/users/user-detail.js:/static/pages/admin/users/user-detail.js \
-		$(WEB_DIR)/pages/admin/users/sessions.js:/static/pages/admin/users/sessions.js \
-		$(WEB_DIR)/pages/admin/users/invites.js:/static/pages/admin/users/invites.js \
-		$(WEB_DIR)/pages/admin/users/usernames.js:/static/pages/admin/users/usernames.js \
-		$(WEB_DIR)/components.js:/static/components.js \
-		$(WEB_DIR)/shared/api.js:/static/shared/api.js \
-		$(WEB_DIR)/shared/escape.js:/static/shared/escape.js \
-		$(WEB_DIR)/shared/positioning.js:/static/shared/positioning.js \
-		$(WEB_DIR)/shared/focus-trap.js:/static/shared/focus-trap.js \
-		$(VENDOR_UI_ARGS) \
+		$(foreach f,$(wildcard $(WEB_DIR)/admin/*.js),$(f):/static/admin/$(notdir $(f))) \
 		$(WEB_DIR)/login.html:/admin/login \
 		$(WEB_DIR)/authorize.html:/authorize \
 		$(WEB_DIR)/device.html:/device \
@@ -257,12 +242,8 @@ $(WEB_GEN): $(EMBED) $(WEB_FILES)
 		$(WEB_DIR)/theme.js:/static/theme.js \
 		$(WEB_DIR)/totp_setup.js:/static/totp_setup.js \
 		$(WEB_DIR)/login_totp.js:/static/login_totp.js \
-		$(WEB_DIR)/utils.js:/static/utils.js \
 		$(WEB_DIR)/account.js:/static/account.js \
 		$(WEB_DIR)/invite.js:/static/invite.js \
-		$(WEB_DIR)/components_showcase.html:/components \
-		$(WEB_DIR)/components_showcase.css:/static/components_showcase.css \
-		$(WEB_DIR)/components_showcase.js:/static/components_showcase.js \
 		$(WEB_DIR)/status.html:/tpl/status \
 		$(WEB_DIR)/login_email.html:/tpl/login_email \
 		$(WEB_DIR)/login_totp.html:/tpl/login_totp \
@@ -357,7 +338,7 @@ test-logins: forgo-auth-server
 	@python3 tests/test_logins.py
 
 # What the pages are made of. Needs no server.
-test-web:
+test-web: $(UI_FETCHED)
 	@python3 tests/test_web.py
 
 test-security: forgo-auth-server
@@ -446,7 +427,8 @@ endif
 
 # -- Code coverage (gcov + lcov) ----------------------------------------------
 # Rebuilds everything with coverage instrumentation, runs unit tests, then
-# generates an HTML report under build/coverage/.
+# generates an HTML report under build/coverage/. gcc can count a line of a
+# function that never ran as run, which newer versions of lcov refuse.
 
 coverage: CFLAGS += --coverage -fprofile-arcs -ftest-coverage
 coverage: LDFLAGS += --coverage
@@ -454,10 +436,11 @@ coverage: DEBUG_CFLAGS := --coverage -O0 -g -fno-omit-frame-pointer
 coverage: clean test-unit
 	@echo "Generating coverage report..."
 	lcov --capture --directory $(BUILD) --output-file $(BUILD)/coverage.info \
-		--ignore-errors source
+		--rc geninfo_unexecuted_blocks=1 --ignore-errors source,inconsistent
 	lcov --remove $(BUILD)/coverage.info '/usr/*' 'tests/*' \
-		--output-file $(BUILD)/coverage.info
-	genhtml $(BUILD)/coverage.info --output-directory $(BUILD)/coverage
+		--output-file $(BUILD)/coverage.info --ignore-errors inconsistent
+	genhtml $(BUILD)/coverage.info --output-directory $(BUILD)/coverage \
+		--ignore-errors inconsistent
 	@echo "Coverage report: $(BUILD)/coverage/index.html"
 
 # Formatting uses a pinned clang-format version via Docker so that local dev,
@@ -503,7 +486,7 @@ lint: $(WEB_GEN)
 		$(LINT_FILES) -- $(LINT_CFLAGS)
 	cppcheck --quiet --error-exitcode=1 --inline-suppr \
 		--enable=warning,performance,portability \
-		--suppress=missingIncludeSystem $(LIB_INCLUDES) \
+		--suppress=missingIncludeSystem -DWEB_VERSION='""' $(LIB_INCLUDES) \
 		-i $(TOOLS_DIR)/embed $(LIBS_DIR) $(TOOLS_DIR)
 
 # -- Bootstrap / Demo ---------------------------------------------------------
