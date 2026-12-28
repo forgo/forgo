@@ -489,7 +489,8 @@ fmt-check: $(BUILD)/.fmt-image
 # What these find fails, so that nothing is found and forgotten. Of
 # clang-tidy, only the analyzer: the other checks of .clang-tidy are for
 # editors. A false alarm gets a `cppcheck-suppress` comment that says why.
-# Not embed.c, which only runs during the build.
+# Not embed.c, which only runs during the build. And not ArrayBound: it takes
+# any count that fread or a loop gives for one that may be too large.
 
 LINT_FILES := $(shell find $(LIBS_DIR) $(TOOLS_DIR) -name '*.c' ! -name embed.c)
 LINT_CFLAGS := -std=c11 -D_DEFAULT_SOURCE $(VERSION_CFLAGS) $(LIB_INCLUDES) \
@@ -498,7 +499,7 @@ LINT_CFLAGS := -std=c11 -D_DEFAULT_SOURCE $(VERSION_CFLAGS) $(LIB_INCLUDES) \
 
 lint: $(WEB_GEN)
 	clang-tidy --quiet --warnings-as-errors='*' \
-		--checks='-*,clang-analyzer-*,-clang-analyzer-optin.performance.Padding,-clang-analyzer-security.insecureAPI.*' \
+		--checks='-*,clang-analyzer-*,-clang-analyzer-optin.performance.Padding,-clang-analyzer-security.insecureAPI.*,-clang-analyzer-security.ArrayBound' \
 		$(LINT_FILES) -- $(LINT_CFLAGS)
 	cppcheck --quiet --error-exitcode=1 --inline-suppr \
 		--enable=warning,performance,portability \

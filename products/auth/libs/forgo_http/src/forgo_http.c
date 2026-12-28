@@ -245,35 +245,14 @@ static void fh_chain_next(ForgoHttpCtx *ctx) {
 /* ========================================================================= */
 
 static int fh_dispatch(ForgoHttpRouter *r, ForgoHttpCtx *ctx) {
-  if (!r || !ctx)
-    return 0;
-
   /* Make router's default headers available to response helpers */
   ctx->_default_headers = r->default_headers[0] ? r->default_headers : NULL;
-
-  /* Normalize: strip trailing slash (but not root "/") */
-  char norm_path[FORGO_HTTP_MAX_PATTERN];
-  size_t plen = ctx->path ? strlen(ctx->path) : 0;
-  if (plen >= sizeof(norm_path))
-    plen = sizeof(norm_path) - 1;
-  if (plen > 0) {
-    memcpy(norm_path, ctx->path, plen);
-    norm_path[plen] = '\0';
-    if (plen > 1 && norm_path[plen - 1] == '/')
-      norm_path[--plen] = '\0';
-  } else {
-    norm_path[0] = '/';
-    norm_path[1] = '\0';
-  }
-  /* Whoever dispatches doesn't use it after that */
-  /* cppcheck-suppress autoVariables */
-  ctx->path = norm_path;
 
   /* Split request path */
   char req_buf[FORGO_HTTP_MAX_PATTERN];
   char *req_segs[FORGO_HTTP_MAX_PARAMS * 4];
   int req_seg_count =
-      fh_split_path(norm_path, req_buf, sizeof(req_buf), req_segs,
+      fh_split_path(ctx->path, req_buf, sizeof(req_buf), req_segs,
                     (int)(sizeof(req_segs) / sizeof(req_segs[0])));
 
   int method_bit = fh_method_bit(ctx->method);
@@ -367,11 +346,30 @@ static int fh_dispatch(ForgoHttpRouter *r, ForgoHttpCtx *ctx) {
 }
 
 int forgo_http_dispatch(ForgoHttpRouter *r, ForgoHttpCtx *ctx) {
-  /* Handlers see it without a slash at the end, in memory that is gone after */
-  const char *path = ctx ? ctx->path : NULL;
+  if (!r || !ctx)
+    return 0;
+
+  /* Normalize: strip trailing slash (but not root "/") */
+  char norm_path[FORGO_HTTP_MAX_PATTERN];
+  size_t plen = ctx->path ? strlen(ctx->path) : 0;
+  if (plen >= sizeof(norm_path))
+    plen = sizeof(norm_path) - 1;
+  if (plen > 0) {
+    memcpy(norm_path, ctx->path, plen);
+    norm_path[plen] = '\0';
+    if (plen > 1 && norm_path[plen - 1] == '/')
+      norm_path[--plen] = '\0';
+  } else {
+    norm_path[0] = '/';
+    norm_path[1] = '\0';
+  }
+
+  /* Handlers see it like that, in memory that is gone after this */
+  const char *path = ctx->path;
+  /* cppcheck-suppress autoVariables */
+  ctx->path = norm_path;
   int found = fh_dispatch(r, ctx);
-  if (ctx)
-    ctx->path = path;
+  ctx->path = path;
   return found;
 }
 

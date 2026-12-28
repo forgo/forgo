@@ -613,7 +613,7 @@ int forgo_auth_records_import(ForgoAuthStore *st, const char *file,
 /* Domains without an audience_url have the issuer as audience: a token for one
    is as good at the others. */
 static void warn_same_audience(const ForgoAuthStoreDomain *d, int n) {
-  for (int i = 0; i < n; i++)
+  for (int i = 0; d && i < n; i++)
     for (int j = 0; j < i; j++)
       if (strcmp(d[i].audience_url, d[j].audience_url) == 0) {
         fprintf(stderr,

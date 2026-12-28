@@ -1151,7 +1151,7 @@ int forgo_auth_admin_create_user(ForgoAuthAdminCtx *ctx, const char *body,
 
   /* Optional: set TOTP secret (hex-encoded, e.g. 40 hex chars = 20 bytes) */
   if (totp_hex[0]) {
-    uint8_t secret[64];
+    uint8_t secret[64] = {0};
     size_t len = strlen(totp_hex) / 2;
     int ok = strlen(totp_hex) % 2 == 0 && len >= 16 && len <= sizeof(secret) &&
              strspn(totp_hex, "0123456789abcdefABCDEF") == 2 * len;
