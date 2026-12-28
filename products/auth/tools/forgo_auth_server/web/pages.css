@@ -111,7 +111,6 @@ h3 { margin: 0; font-size: var(--forgo-font-size-sm); }
 .cards > forgo-empty { grid-column: 1 / -1; }
 .cards forgo-skeleton { height: 110px; }
 .app { display: grid; grid-template-columns: auto 1fr; gap: var(--forgo-space-3); }
-.last-resort { --forgo-card-border: color-mix(in srgb, var(--forgo-danger) 40%, transparent); }
 
 @media (max-width: 800px) {
   .narrow-only { display: inline-flex; }
@@ -168,7 +167,7 @@ a.person:hover strong, .cards a:hover strong { text-decoration: underline; }
 .once { display: flex; align-items: center; gap: var(--forgo-space-2); padding: var(--forgo-space-3); border: 1px solid var(--forgo-border); border-radius: var(--forgo-radius-panel); }
 .once code { flex: 1; user-select: all; }
 .apart { margin-top: var(--forgo-space-8); }
-.form, .form ~ .last-resort { max-width: 640px; }
+.form, .form ~ forgo-card[intent="danger"] { max-width: 640px; }
 .link-row { display: grid; grid-template-columns: 1fr 2fr auto; gap: var(--forgo-space-2); }
 
 .matrix { overflow-x: auto; }

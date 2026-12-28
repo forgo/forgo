@@ -103,7 +103,7 @@ export function heading(title, text, ...actions) {
 }
 
 /* What can't be taken back: always last, and as wide as what is over it */
-export const lastResort = (title, text, action, onclick) => el('forgo-card', { class: 'last-resort', heading: title, 'heading-level': 2 },
+export const lastResort = (title, text, action, onclick) => el('forgo-card', { intent: 'danger', heading: title, 'heading-level': 2 },
   text, button(`${action}\u2026`, onclick, { slot: 'footer', intent: 'danger' }));
 
 /* [name, value, action?]… */
@@ -175,11 +175,7 @@ export function list({ path, key, id, columns, sort, params = {}, also = () => (
       q.set('dir', by.direction === 'descending' ? 'desc' : 'asc');
     }
     for (const [k, f] of Object.entries(filters || {}))
-      if (params[k] && f?.values?.length) {
-        /* the table's filters have an option's words, the server wants its value */
-        const known = columns.find((c) => c.key === k).options || [];
-        q.set(params[k], f.values.map((v) => known.find((o) => o.label === v)?.value ?? v).join(','));
-      }
+      if (params[k] && f?.values?.length) q.set(params[k], f.values.join(','));
     const data = await api('GET', `${path}?${q}`, null, signal);
     return { rows: data[key], total: data.total };
   };

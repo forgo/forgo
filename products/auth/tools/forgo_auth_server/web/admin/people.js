@@ -75,6 +75,11 @@ const LISTS = {
   blocked: { title: 'Blocked', text: 'Nobody can have them.', add: 'Block names', undo: 'Unblock', none: 'No blocked names' },
 };
 
+/* A name an invite brought has the server's words for it; one that was reserved
+   before has its own reason, and stays reserved when the invite goes. */
+const why = (n) => (!n.invite_code ? n.reason || '\u2014'
+  : !n.reason || n.reason === 'pre-reserved for invite' ? 'Kept for an invite' : `${n.reason}, and kept for an invite`);
+
 export function usernames(view, [which = 'reserved'], _, go) {
   const l = LISTS[which] || LISTS.reserved;
   const path = `/usernames/${which}`;
@@ -83,8 +88,7 @@ export function usernames(view, [which = 'reserved'], _, go) {
     path, key: which, id: 'username',
     columns: [
       { key: 'username', label: 'Name', cell: (n) => `@${n.username}` },
-      { key: 'reason', label: 'Why', noSort: true, cell: (n) => n.reason || '\u2014' },
-      ...(which === 'reserved' ? [{ key: 'invite_code', label: 'For', noSort: true, cell: (n) => (n.invite_code ? 'An invite' : '\u2014') }] : []),
+      { key: 'reason', label: 'Why', noSort: true, cell: why },
     ],
     selection: (t) => button(l.undo, async () => {
       const rows = [...t.selected];
