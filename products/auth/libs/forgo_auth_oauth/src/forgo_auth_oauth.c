@@ -1640,16 +1640,6 @@ int forgo_auth_oauth_discovery_json(ForgoAuthOAuthServer *srv, char *buf,
 }
 
 /* ========================================================================= */
-/*  OIDC Discovery (/.well-known/openid-configuration)                       */
-/* ========================================================================= */
-
-int forgo_auth_oauth_oidc_discovery_json(ForgoAuthOAuthServer *srv, char *buf,
-                                         size_t cap) {
-  /* OIDC discovery is the same as OAuth discovery for this server */
-  return forgo_auth_oauth_discovery_json(srv, buf, cap);
-}
-
-/* ========================================================================= */
 /*  Userinfo Endpoint (OIDC)                                                 */
 /* ========================================================================= */
 

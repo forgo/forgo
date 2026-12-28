@@ -3923,7 +3923,6 @@ static void handle_recover_post(ForgoHttpCtx *ctx) {
                                "user", "", ctx->client_ip, detail, 0);
   }
 
-  /* TODO: Redirect to TOTP setup page (Phase E) */
   redirect_with_session(ctx, user->user_id, session_id, 900 /* 15 min */, "/");
   return;
 
