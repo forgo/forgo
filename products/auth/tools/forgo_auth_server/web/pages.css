@@ -13,6 +13,11 @@ h1 { margin: 0; font-size: var(--forgo-font-size-lg); line-height: 1.3; }
 p { margin: 0; }
 a { color: var(--forgo-accent-text, var(--forgo-accent)); }
 code { font-family: var(--forgo-font-mono); overflow-wrap: anywhere; }
+/* In a table only text that is long may break; what's short stays whole, and its
+   column as wide as it is. */
+forgo-table td :is(code, time, forgo-badge, strong, small, .ip span) { white-space: nowrap; overflow-wrap: normal; }
+forgo-table > .last { margin-inline-start: auto; }
+forgo-table td .long { display: block; min-width: 12em; white-space: normal; overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
 
 /* One thing to do, in the middle */

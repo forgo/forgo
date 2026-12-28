@@ -29,7 +29,7 @@ export async function overview(view) {
       tile(stats.tokens_granted_24h, 'Tokens given', '/admin/logs?type=oauth.token.granted'),
       tile(stats.admin_actions_24h, 'Changes by admins', '/admin/logs?type=admin.'))),
     el('section', {}, el('h2', {}, 'Now'), el('div', { class: 'tiles' },
-      tile(stats.users, 'Users', '/admin/users'), tile(stats.sessions, 'Signed in', '/admin/sessions'),
+      tile(stats.users, 'Users', '/admin/users'), tile(stats.sessions, 'Users signed in', '/admin/sessions'),
       tile(stats.invites, 'Open invites', '/admin/invites'), tile(stats.domains, 'Domains', '/admin/domains'))),
     el('section', {}, el('h2', {}, 'Latest'), el('ul', { class: 'latest' }, log.events.map((e) =>
       el('li', {}, what(e), actor(e), time(e.timestamp))))));

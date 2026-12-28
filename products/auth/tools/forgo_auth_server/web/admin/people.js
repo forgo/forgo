@@ -1,7 +1,7 @@
 /* Invites, sessions and usernames. */
 import {
   api, act, at, el, heading, button, main, badge, field, input, options, list, toEach, count,
-  person, device, time, when, askInPanel, showOnce, ForgoToast,
+  person, device, time, address, askInPanel, showOnce, ForgoToast,
 } from './lib.js';
 
 /* ── Invites ──────────────────────────────────────────────────────── */
@@ -50,19 +50,20 @@ export function sessions(view) {
   const table = list({
     path: '/sessions', key: 'sessions', id: 'session_id',
     sort: { key: 'created_at', direction: 'descending' },
+    params: { auth_method: 'method' },
     columns: [
-      { key: 'username', label: 'User', noSort: true, cell: person },
-      { key: 'user_agent', label: 'Device', noSort: true, cell: (s) => el('span', { title: s.user_agent }, device(s.user_agent)) },
-      { key: 'ip', label: 'From', noSort: true, cell: (s) => el('code', {}, s.ip || '\u2014') },
-      { key: 'auth_method', label: 'Signed in with', cell: (s) => METHODS[s.auth_method] || s.auth_method },
-      { key: 'created_at', label: 'Since', align: 'start', cell: (s) => time(s.created_at) },
-      { key: 'act', label: 'Actions', noSort: true, align: 'end', cell: (s) => button('Sign out',
+      { key: 'username', label: 'User', noSort: true, filter: 'none', cell: person },
+      { key: 'user_agent', label: 'Device', noSort: true, filter: 'none', cell: (s) => el('span', { title: s.user_agent }, device(s.user_agent)) },
+      { key: 'ip', label: 'From', noSort: true, filter: 'none', cell: (s) => address(s.ip) },
+      { key: 'auth_method', label: 'Signed in with', type: 'choice', options: Object.entries(METHODS).map(([value, label]) => ({ value, label })), cell: (s) => METHODS[s.auth_method] || s.auth_method },
+      { key: 'created_at', label: 'Since', align: 'start', filter: 'none', cell: (s) => time(s.created_at) },
+      { key: 'act', label: 'Actions', noSort: true, filter: 'none', align: 'end', cell: (s) => button('Sign out',
         () => act(() => end(s), 'Signed out').then(() => table.refresh()), { size: 'sm' }) },
     ],
     selection: (t) => button('Sign out', () => toEach(t, end, (n) => `${count(n, 'session')} ended`), { size: 'sm', intent: 'danger' }),
-    empty: { attrs: { icon: 'user', heading: 'Nobody is signed in' } },
+    empty: { attrs: { icon: 'user', heading: 'No user is signed in' }, text: 'Signing in with the admin token isn\u2019t a session of a user, so it doesn\u2019t show here. The audit log has it.' },
   });
-  view.replaceChildren(heading('Sessions', 'Where people are signed in right now.'), table);
+  view.replaceChildren(heading('Sessions', 'Where users are signed in right now.'), table);
   return { refresh: () => table.refresh() };
 }
 sessions.live = ['sessions'];

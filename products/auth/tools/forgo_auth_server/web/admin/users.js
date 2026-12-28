@@ -41,7 +41,7 @@ export function users(view, [id], query, go) {
     ],
     empty: { attrs: { icon: 'user', heading: 'Nobody found' }, text: 'Try fewer letters, or another filter.' },
   });
-  if (query.has('status')) table.filters = { status: { values: [query.get('status')] } };
+  if (query.has('status')) table.filters = { status: { values: [STATUS[query.get('status')]?.[0]] } };
   view.replaceChildren(heading('Users', 'Everybody who can sign in, and those who will.',
     main('New user', () => newUser(go), { icon: 'plus' })), table);
   if (id) showUser(id, go);

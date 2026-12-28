@@ -1,8 +1,13 @@
 /* What the admin pages have in common: requests, pieces of page, lists and the
    panel at the side. Text always goes in as text, never as HTML. */
 import { ForgoToast } from '/static/ui/src/components/toast/toast.js';
+import { useFields } from '/static/ui/src/shared/fields.js';
 import { writeDelimited } from '/static/ui/src/shared/delimited.js';
 import { ForgoConfirm } from '/static/ui/src/components/modal/modal.js';
+
+/* What tables' searches and filters are made of. src/fields.js of forgo-ui would
+   bring every kind of field; these two are here already. */
+useFields({ text: 'forgo-input', boolean: 'forgo-checkbox' });
 
 const API = '/admin/api/v1';
 
@@ -62,7 +67,7 @@ export function el(name, attrs = {}, ...children) {
     if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
     else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
   }
-  e.append(...children.flat().filter((c) => c != null && c !== false));
+  e.append(...children.flat().filter((c) => c != null && c !== false && c !== 0));
   return e;
 }
 
@@ -118,17 +123,26 @@ export function device(agent) {
   return `${browser[0]} ${agent.match(browser[1])[1]}${os ? ` on ${os[0]}` : ''}`;
 }
 
+/* An address on one line; one of IPv6, which is long, on two at most */
+export function address(ip) {
+  if (!ip) return '\u2014';
+  const half = ip.split(':').length > 4 ? ip.indexOf(':', ip.length / 2 - 3) + 1 : 0;
+  return el('code', { class: 'ip' }, el('span', {}, ip.slice(0, half || ip.length)),
+    half && el('wbr'), half && el('span', {}, ip.slice(half)));
+}
+
 /* A user as a link to their panel */
 export const person = (u) => el('a', { class: 'person', href: at`/admin/users/${u.user_id}` },
   el('forgo-avatar', { name: u.display_name || u.username, size: 'sm', 'aria-hidden': 'true' }),
-  el('span', {}, el('strong', {}, u.display_name || u.username), el('small', {}, `@${u.username}`)));
+  el('span', {}, el('strong', {}, u.display_name || `@${u.username}`), u.display_name && el('small', {}, `@${u.username}`)));
 
 /* ── Lists ────────────────────────────────────────────────────────── */
 
 /* A table that asks the server for a page at a time.
      path, key   where from, and the name of the rows in the answer
-     params      column key → name of the server's parameter for its filter */
-export function list({ path, key, id, columns, sort, params = {}, empty, tools = [], selection, ...attrs }) {
+     params      column key → name of the server's parameter for its filter
+     also        more parameters, from controls of the page's own */
+export function list({ path, key, id, columns, sort, params = {}, also = () => ({}), empty, tools = [], selection, ...attrs }) {
   const table = el('forgo-table', {
     sortable: true, sticky: true, hover: true, searchable: true, narrow: 'cards',
     filterable: Object.keys(params).length > 0, 'page-size': 25, 'row-key': id,
@@ -142,12 +156,17 @@ export function list({ path, key, id, columns, sort, params = {}, empty, tools =
   const ask = async ({ page, pageSize, sort: by, query, filters, signal }) => {
     const q = new URLSearchParams({ limit: pageSize, offset: (page - 1) * pageSize });
     if (query) q.set('q', query);
+    for (const [k, v] of Object.entries(also())) if (v) q.set(k, v);
     if (by) {
       q.set('sort', columns.find((c) => c.key === by.key)?.sortKey || by.key);
       q.set('dir', by.direction === 'descending' ? 'desc' : 'asc');
     }
     for (const [k, f] of Object.entries(filters || {}))
-      if (params[k] && f?.values?.length) q.set(params[k], f.values.join(','));
+      if (params[k] && f?.values?.length) {
+        /* the table's filters have an option's words, the server wants its value */
+        const known = columns.find((c) => c.key === k).options || [];
+        q.set(params[k], f.values.map((v) => known.find((o) => o.label === v)?.value ?? v).join(','));
+      }
     const data = await api('GET', `${path}?${q}`, null, signal);
     return { rows: data[key], total: data.total };
   };
@@ -172,7 +191,7 @@ export function list({ path, key, id, columns, sort, params = {}, empty, tools =
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     });
     download.loading = false;
-  }, { slot: 'toolbar' });
+  }, { slot: 'toolbar', class: 'last' });
   table.append(download);
   return table;
 }

@@ -89,7 +89,7 @@ async function clients(d, again) {
   table.columns = [
     { key: 'client_id', label: 'Client', cell: (c) => el('a', { href: page(d.domain_id, at`clients/${c.client_id}`) }, c.client_id) },
     { key: 'confidential', label: 'Kind', cell: (c) => (c.confidential ? 'Confidential' : 'Public') },
-    { key: 'redirect_uri', label: 'Redirect address', cell: (c) => (c.redirect_uri ? el('code', {}, c.redirect_uri) : '\u2014') },
+    { key: 'redirect_uri', label: 'Redirect address', cell: (c) => (c.redirect_uri ? el('code', { class: 'long' }, c.redirect_uri) : '\u2014') },
     { key: 'description', label: 'Description', cell: (c) => c.description || '\u2014' },
   ];
   table.rows = rows;
