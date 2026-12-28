@@ -217,7 +217,7 @@ static void init_matrix(QRMatrix *m, int version) {
   place_finder(m, m->size - 7, 0);
 
   /* Alignment patterns */
-  if (version >= 2) {
+  if (version >= 2 && version <= 10) {
     int n = align_count[version];
     int positions[2];
     positions[0] = 6;

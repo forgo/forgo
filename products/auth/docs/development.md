@@ -140,6 +140,7 @@ This directory is one project of the [forgo repository](../../../ARCHITECTURE.md
 - **Format check**: `clang-format --dry-run --Werror`
 - **Unit tests**: with AddressSanitizer, on all three stores
 - **Integration tests**: against a running server: every grant, races, attacks, keys, roles, logins
+- **Static analysis**: `make lint`
 - **Go SDK**: its tests
 - **Docker**: both images, with and without PostgreSQL, are built, started and asked for a page with all it loads
 

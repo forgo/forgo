@@ -452,7 +452,7 @@ static int parse_basic_auth(const char *header, char *id, size_t id_cap,
   if (strncmp(header, "Basic ", 6) != 0)
     return -1;
 
-  uint8_t decoded[512];
+  uint8_t decoded[512] = {0};
   size_t dlen = b64_decode(header + 6, decoded, sizeof(decoded) - 1);
   if (dlen == 0)
     return -1;
@@ -617,9 +617,26 @@ static const char *dev_asset_filename(const char *url_path) {
   return NULL;
 }
 
+/* Make room for more bytes, and a NUL after them. Returns -1 if there is no
+   memory: buf is as it was then. */
+static int make_room(char **buf, size_t *cap, size_t len, size_t more) {
+  size_t want = *cap;
+  while (len + more + 1 > want)
+    want *= 2;
+  if (want == *cap)
+    return 0;
+  char *p = realloc(*buf, want);
+  if (!p)
+    return -1;
+  *buf = p;
+  *cap = want;
+  return 0;
+}
+
 /* Resolve {{> path}} partial includes for dev-assets HTML files.
    Returns a new malloc'd buffer with includes resolved (caller frees),
-   or the original buf if no includes were found (caller must handle). */
+   or the original buf if no includes were found or there is no memory (caller
+   must handle). */
 static char *resolve_dev_includes(char *buf, ssize_t len,
                                   const char *base_dir) {
   if (!memmem(buf, (size_t)len, "{{>", 3))
@@ -642,9 +659,9 @@ static char *resolve_dev_includes(char *buf, ssize_t len,
 
       const char *cl = strstr(path_start, "}}");
       if (!cl || cl > end) {
-        if (pos + 1 >= cap) {
-          cap *= 2;
-          result = realloc(result, cap);
+        if (make_room(&result, &cap, pos, 1) != 0) {
+          free(result);
+          return buf;
         }
         result[pos++] = *p++;
         continue;
@@ -684,9 +701,10 @@ static char *resolve_dev_includes(char *buf, ssize_t len,
       close(inc_fd);
 
       if (inc_n > 0) {
-        while (pos + (size_t)inc_n + 1 >= cap) {
-          cap *= 2;
-          result = realloc(result, cap);
+        if (make_room(&result, &cap, pos, (size_t)inc_n) != 0) {
+          free(inc_buf);
+          free(result);
+          return buf;
         }
         memcpy(result + pos, inc_buf, (size_t)inc_n);
         pos += (size_t)inc_n;
@@ -697,9 +715,9 @@ static char *resolve_dev_includes(char *buf, ssize_t len,
       continue;
     }
 
-    if (pos + 1 >= cap) {
-      cap *= 2;
-      result = realloc(result, cap);
+    if (make_room(&result, &cap, pos, 1) != 0) {
+      free(result);
+      return buf;
     }
     result[pos++] = *p++;
   }
@@ -4287,7 +4305,7 @@ static void handle_account_get(ForgoHttpCtx *ctx) {
   crem -= (size_t)n;
 
   /* ── Security section ── */
-  n = snprintf(
+  snprintf(
       cp, crem,
       "<section class=\"tab-panel\" id=\"security\">"
       "<div class=\"acct-grid\">"
@@ -4334,8 +4352,6 @@ static void handle_account_get(ForgoHttpCtx *ctx) {
                           ? "codes available"
                           : (codes_remaining > 0 ? "running low" : "all used"))
                    : "Not generated");
-  cp += n;
-  (void)crem;
 
   /* Inject content into template */
   ForgoTplVar acct_vars[] = {{"content", content}};
@@ -5079,9 +5095,7 @@ static void handle_update_user(ForgoHttpCtx *ctx) {
     }
     if (forgo_json_find_string(ctx->body, "email", tmp, sizeof(tmp)) == 0 &&
         tmp[0]) {
-      int dn = snprintf(dp, drem, "email ");
-      dp += dn;
-      (void)drem;
+      snprintf(dp, drem, "email ");
     }
     audit_notify("admin.user.updated", actor, "admin", id ? id : "",
                  ctx->client_ip, detail, 0, NOTIFY_STATS | NOTIFY_USERS, 0);
@@ -5953,6 +5967,8 @@ static void handle_request(ForgoHttpCtx *ctx, const ForgoHttpRequest *req) {
   const char *peer = ctx->client_ip;
   forgo_auth_util_client_ip(peer, req->forwarded_for, g_config.trusted_proxies,
                             ip, sizeof(ip));
+  /* The server doesn't use it after this function */
+  /* cppcheck-suppress autoVariables */
   ctx->client_ip = ip;
   static int proxy_warned;
   if (req->forwarded_for && !proxy_warned &&
@@ -6234,6 +6250,8 @@ int main(int argc, char **argv) {
                     sizeof(g_config.old_encryption_key));
   if (opened != 0) {
     fprintf(stderr, "forgo: ERROR: %s.\n", why);
+    /* It was checked above, and no call since has changed it */
+    /* NOLINTNEXTLINE(clang-analyzer-core.NullDereference) */
     g_store->ops->destroy(g_store);
     return 1;
   }
@@ -6243,6 +6261,7 @@ int main(int argc, char **argv) {
   g_srv = forgo_auth_oauth_create(&oauth_cfg);
   if (!g_srv) {
     fprintf(stderr, "Failed to initialize OAuth server.\n");
+    /* NOLINTNEXTLINE(clang-analyzer-core.NullDereference) */
     g_store->ops->destroy(g_store);
     return 1;
   }

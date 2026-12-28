@@ -100,7 +100,7 @@ include mk/store.mk
 .PHONY: coverage
 
 # Dev targets
-.PHONY: fmt fmt-check help demo seed bootstrap install-hooks install test-go watch test-cluster dev
+.PHONY: fmt fmt-check lint help demo seed bootstrap install-hooks install test-go watch test-cluster dev
 
 all: libs $(TOOLS)
 
@@ -485,6 +485,26 @@ fmt-check: $(BUILD)/.fmt-image
 		|| (echo "Formatting issues found. Run: make fmt" && exit 1)
 	@echo "All files formatted correctly."
 
+# -- Static analysis ----------------------------------------------------------
+# What these find fails, so that nothing is found and forgotten. Of
+# clang-tidy, only the analyzer: the other checks of .clang-tidy are for
+# editors. A false alarm gets a `cppcheck-suppress` comment that says why.
+# Not embed.c, which only runs during the build.
+
+LINT_FILES := $(shell find $(LIBS_DIR) $(TOOLS_DIR) -name '*.c' ! -name embed.c)
+LINT_CFLAGS := -std=c11 -D_DEFAULT_SOURCE $(VERSION_CFLAGS) $(LIB_INCLUDES) \
+	-I$(BUILD)/gen -isystem third_party/sqlite -DFORGO_SQLITE \
+	$(SODIUM_CFLAGS) $(shell pkg-config --cflags libpq 2>/dev/null)
+
+lint: $(WEB_GEN)
+	clang-tidy --quiet --warnings-as-errors='*' \
+		--checks='-*,clang-analyzer-*,-clang-analyzer-optin.performance.Padding,-clang-analyzer-security.insecureAPI.*' \
+		$(LINT_FILES) -- $(LINT_CFLAGS)
+	cppcheck --quiet --error-exitcode=1 --inline-suppr \
+		--enable=warning,performance,portability \
+		--suppress=missingIncludeSystem $(LIB_INCLUDES) \
+		-i $(TOOLS_DIR)/embed $(LIBS_DIR) $(TOOLS_DIR)
+
 # -- Bootstrap / Demo ---------------------------------------------------------
 
 # One-command: build + start + seed + demo app
@@ -637,6 +657,7 @@ help:
 	@echo "  make k8s-down         Tear down testbed cluster"
 	@echo "  make fmt              Format all C source (Docker, matches CI)"
 	@echo "  make fmt-check        Check formatting (Docker, matches CI)"
+	@echo "  make lint             Static analysis (clang-tidy, cppcheck)"
 	@echo "  make docker           Build forgo-auth Docker image"
 	@echo "  make install-hooks    Install git pre-commit hook (format check)"
 	@echo ""

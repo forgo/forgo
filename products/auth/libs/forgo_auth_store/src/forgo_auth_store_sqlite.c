@@ -1214,17 +1214,20 @@ ForgoAuthStore *forgo_auth_store_sqlite_create(const char *db_path) {
     fprintf(stderr, "forgo_auth_store_sqlite: schema error: %s\n",
             err ? err : "unknown");
     sqlite3_free(err);
-    sql_destroy(&ss->shared.base);
+    sql_destroy(&ss->shared.base); /* frees ss: base is its first member */
+    /* cppcheck-suppress memleak */
     return NULL;
   }
 
   if (update_schema(ss) != 0) {
     fprintf(stderr, "forgo_auth_store_sqlite: schema update failed: %s\n",
             sqlite3_errmsg(ss->db));
-    sql_destroy(&ss->shared.base);
+    sql_destroy(&ss->shared.base); /* frees ss: base is its first member */
+    /* cppcheck-suppress memleak */
     return NULL;
   }
 
+  /* cppcheck-suppress memleak */
   return &ss->shared.base;
 }
 

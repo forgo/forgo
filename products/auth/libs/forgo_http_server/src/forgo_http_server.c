@@ -340,7 +340,7 @@ static int conn_read(ForgoHttpServer *s, int i) {
     return -1;
   c->in_len += (size_t)n;
 
-  ForgoHttpRequest req;
+  ForgoHttpRequest req = {0};
   int status = forgo_http_parse_request(c->in, c->in_len, &req);
   if (status == 0)
     return 0;
@@ -386,7 +386,7 @@ static void accept_some(ForgoHttpServer *s) {
   for (int k = 0; k < 16; k++) {
     if (s->count == s->opt.max_connections && evict(s) != 0)
       return;
-    struct sockaddr_storage addr;
+    struct sockaddr_storage addr = {0};
     socklen_t len = sizeof(addr);
     int fd = accept(s->listen_fd, (struct sockaddr *)&addr, &len);
     if (fd < 0) {

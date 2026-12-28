@@ -265,6 +265,8 @@ static int fh_dispatch(ForgoHttpRouter *r, ForgoHttpCtx *ctx) {
     norm_path[0] = '/';
     norm_path[1] = '\0';
   }
+  /* Whoever dispatches doesn't use it after that */
+  /* cppcheck-suppress autoVariables */
   ctx->path = norm_path;
 
   /* Split request path */

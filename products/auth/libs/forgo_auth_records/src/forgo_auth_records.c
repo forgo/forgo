@@ -385,9 +385,11 @@ static int check_domains(ForgoAuthStore *st, const File *f, char *why,
 }
 
 /* What the store remembers of an entry: a hash of what it says. Its layout in
-   the file doesn't count. */
+   the file doesn't count. One of c and d is NULL. */
 static int entry_hash(const ForgoAuthStoreClient *c,
                       const ForgoAuthStoreDomain *d, char out[48]) {
+  if (!c && !d)
+    return -1;
   size_t cap = sizeof(ForgoAuthStoreDomain) * 6;
   char *text = malloc(cap), *rules = d ? forgo_auth_store_rules_json(d) : NULL;
   int ok = text && (rules || !d);
@@ -446,6 +448,8 @@ static int unreadable_version(ForgoAuthStore *st, const char *id) {
    Returns 1 if it was saved, 0 if there was nothing to do, or -1. */
 static int take_entry(ForgoAuthStore *st, ForgoAuthStoreClient *c,
                       ForgoAuthStoreDomain *d, int again) {
+  if (!c && !d)
+    return -1;
   char name[FORGO_AUTH_STORE_MAX_SETTING_NAME], hash[48];
   char before[FORGO_AUTH_STORE_MAX_SETTING];
   snprintf(name, sizeof(name), "%s%s", c ? CLIENT_SETTING : DOMAIN_SETTING,
