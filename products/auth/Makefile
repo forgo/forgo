@@ -232,6 +232,8 @@ $(WEB_GEN): $(EMBED) $(WEB_FILES) $(UI_FETCHED) $(WEB_DIR)/ui-modules.txt $(wild
 		$(WEB_DIR)/style.css:/static/style.css \
 		$(WEB_DIR)/pages.css:/static/pages.css \
 		$(WEB_DIR)/ui.js:/static/ui.js \
+		$(WEB_DIR)/shell.js:/static/shell.js \
+		$(WEB_DIR)/name-check.js:/static/name-check.js \
 		$(UI_ARGS) \
 		$(VENDOR_UI)/theme/forgo-theme.css:/static/theme/forgo-theme.css \
 		$(WEB_DIR)/admin.html:/admin/ \

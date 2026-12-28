@@ -7,35 +7,8 @@
   var card = document.getElementById('invite');
   var locked = input.hasAttribute('readonly');
   var reservedName = input.getAttribute('value') || '';
-  var checkTimer = null;
-
-  /* Only one of the two shows */
-  function say(hint, error) {
-    field.setAttribute('hint', hint || '');
-    if (error) field.setAttribute('error', error);
-    else field.removeAttribute('error');
-    button.toggleAttribute('disabled', !!error);
-  }
-
-  function checkUsernameAvail() {
-    clearTimeout(checkTimer);
-    checkTimer = setTimeout(function () {
-      if (locked) return;
-      var name = input.value.trim();
-      if (!name) { say(''); return; }
-      fetch('/username/check?q=' + encodeURIComponent(name))
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          if (input.value.trim() !== name) return; /* stale */
-          if (d.status === 'available') say('@' + name + ' is available');
-          else if (d.status === 'unavailable') say('', '@' + name + ' is taken');
-          else if (d.status === 'not_allowed') say('', '@' + name + ' is not allowed');
-          else if (d.status === 'invalid') say('', d.reason || 'Invalid username');
-        })
-        .catch(function () {});
-    }, 300);
-  }
-  input.addEventListener('input', checkUsernameAvail);
+  /* A reserved name isn't checked: it is taken, by this invite */
+  var names = forgoNameCheck(input, field, button, function (name) { return locked || !name; });
 
   /* The invite is over: say why in place of the form */
   function over(why) {
@@ -69,7 +42,7 @@
           input.removeAttribute('readonly');
           input.value = '';
           field.setAttribute('label', 'Choose a Username');
-          say('@' + reservedName + (d.username_taken
+          names.say('@' + reservedName + (d.username_taken
             ? ' is no longer available'
             : ' was freed \u2014 choose any username'));
           statusUrl = '/invite/' + code + '/status';
@@ -77,7 +50,7 @@
           over('The username @' + reservedName + ' was taken by someone else. ' +
             'Please contact the person who sent you this invite.');
         } else if (!locked && input.value.trim()) {
-          checkUsernameAvail(); /* what was free may be taken by now */
+          names.check(); /* what was free may be taken by now */
         }
       })
       .catch(function() { /* network error, retry next interval */ });

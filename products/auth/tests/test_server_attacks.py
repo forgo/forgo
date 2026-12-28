@@ -303,13 +303,13 @@ def mail_server(got):
 
 
 def test_mail_arrives(server):
-    api("POST", "/api/v1/users", {"username": "mia", "display_name": "Mia",
-                                  "email": "mia@example.com", "email_verified": True})
-    request("POST", "/login", {"username": "mia"})
+    api("POST", "/api/v1/users", {"username": "moe", "display_name": "Moe",
+                                  "email": "moe@example.com", "email_verified": True})
+    request("POST", "/login", {"username": "moe"})
     end = time.monotonic() + 15
     while "." not in MAIL and time.monotonic() < end:
         time.sleep(0.1)
-    check("A login code sent by SMTP arrives", "RCPT TO:<mia@example.com>" in MAIL and
+    check("A login code sent by SMTP arrives", "RCPT TO:<moe@example.com>" in MAIL and
           "." in MAIL and re.search(r"\b[2-9A-Z]{8}\b", "\n".join(MAIL)), MAIL)
 
 

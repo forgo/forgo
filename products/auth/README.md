@@ -254,7 +254,7 @@ apt install libsodium-dev pkg-config          # Debian, Ubuntu
 apk add libsodium-dev libsodium-static pkgconf  # Alpine
 ```
 
-The first build downloads the pages' components, a pinned release of [forgo-ui](https://github.com/forgo/forgo-ui), and checks them. Without a network, give it the file: `FORGO_UI_TGZ=forgo-ui-0.4.0-rc.1.tgz make`. The finished server serves them itself.
+The first build downloads the pages' components, a pinned release of [forgo-ui](https://github.com/forgo/forgo-ui), and checks them. Without a network, give it the file: `FORGO_UI_TGZ=forgo-ui-0.4.0-rc.2.tgz make`. The finished server serves them itself.
 
 ```bash
 make                    # Release build (all libraries + tools)

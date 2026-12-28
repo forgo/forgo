@@ -3901,7 +3901,7 @@ static void handle_account_display_name_post(ForgoHttpCtx *ctx) {
   g_sse_gen_users++;
   sse_buffer_entity(user_id, 0);
 
-  forgo_http_redirect(ctx, "/account");
+  forgo_http_redirect(ctx, "/account?saved=name");
 }
 
 static void handle_account_username_post(ForgoHttpCtx *ctx) {
@@ -3958,7 +3958,7 @@ static void handle_account_username_post(ForgoHttpCtx *ctx) {
   g_sse_gen_users++;
   sse_buffer_entity(user_id, 0);
 
-  forgo_http_redirect(ctx, "/account");
+  forgo_http_redirect(ctx, "/account?saved=username");
 }
 
 static void handle_account_email_change_post(ForgoHttpCtx *ctx) {
@@ -4158,7 +4158,7 @@ static void handle_account_email_confirm_post(ForgoHttpCtx *ctx) {
   g_sse_gen_users++;
   sse_buffer_entity(user_id, 0);
 
-  forgo_http_redirect(ctx, "/account");
+  forgo_http_redirect(ctx, "/account?saved=email");
 }
 
 static void handle_account_get(ForgoHttpCtx *ctx) {
@@ -4174,190 +4174,44 @@ static void handle_account_get(ForgoHttpCtx *ctx) {
     return;
   }
 
+  char name[128 * 6], username[64 * 6], esc_email[256 * 6];
+  char email[256], shown[256] = "";
+  html_escape(user->display_name, name, sizeof(name));
+  html_escape(user->username, username, sizeof(username));
+
+  /* The address with only its first letter and its domain */
+  forgo_auth_vault_get_email(&g_vault, user, email);
+  const char *at = strchr(email, '@');
+  if (at && at > email + 1) {
+    size_t local = (size_t)(at - email);
+    memset(shown, '*', local);
+    shown[0] = email[0];
+    snprintf(shown + local, sizeof(shown) - local, "%s", at);
+  } else if (email[0]) {
+    snprintf(shown, sizeof(shown), "***");
+  }
+  html_escape(shown, esc_email, sizeof(esc_email));
+
+  int left = 0;
+  for (int i = 0; i < FORGO_AUTH_VAULT_CODES; i++)
+    left += !(user->recovery_used_mask & (1 << i));
+  char codes[32];
+  snprintf(codes, sizeof(codes), "%d of %d left", left, FORGO_AUTH_VAULT_CODES);
+
   int has_totp = user->totp_secret_enc_len > 0;
-  int has_recovery = user->recovery_codes_enc_len > 0;
-  int codes_remaining = 0;
-  if (has_recovery) {
-    for (int i = 0; i < FORGO_AUTH_VAULT_CODES; i++) {
-      if (!(user->recovery_used_mask & (1 << i)))
-        codes_remaining++;
-    }
-  }
-
-  /* Build content body for the account template */
-  char content[12288];
-  char *cp = content;
-  size_t crem = sizeof(content);
-  int n;
-
-  /* ── Overview section ── */
-  char esc_acct_username[128], esc_acct_display[256];
-  html_escape(user->username, esc_acct_username, sizeof(esc_acct_username));
-  html_escape(user->display_name, esc_acct_display, sizeof(esc_acct_display));
-
-  /* Decrypt email for display */
-  char acct_email[256];
-  forgo_auth_vault_get_email(&g_vault, user, acct_email);
-  /* Mask email for display */
-  char acct_masked[256] = "";
-  if (acct_email[0]) {
-    const char *at = strchr(acct_email, '@');
-    if (at && at > acct_email + 1) {
-      acct_masked[0] = acct_email[0];
-      for (size_t i = 1; i < (size_t)(at - acct_email); i++)
-        acct_masked[i] = '*';
-      snprintf(acct_masked + (at - acct_email),
-               sizeof(acct_masked) - (size_t)(at - acct_email), "%s", at);
-    } else {
-      snprintf(acct_masked, sizeof(acct_masked), "***");
-    }
-  }
-  char esc_acct_masked[512];
-  html_escape(acct_masked, esc_acct_masked, sizeof(esc_acct_masked));
-
-  /* Banners */
-  char banners[1024] = "";
-  {
-    char *bp = banners;
-    size_t brem = sizeof(banners);
-    if (user->status == FORGO_AUTH_STORE_USER_EMAIL_UNVERIFIED) {
-      int bn =
-          snprintf(bp, brem,
-                   "<div class=\"acct-banner warn\">"
-                   "Your email is not verified. "
-                   "<form method=\"POST\" action=\"/account/email/resend\" "
-                   "style=\"display:inline\">"
-                   "<button type=\"submit\" class=\"link\">Resend verification "
-                   "email</button></form></div>");
-      bp += bn;
-      brem -= (size_t)bn;
-    }
-    if (!has_totp) {
-      snprintf(bp, brem,
-               "<div class=\"acct-banner info\">"
-               "<a href=\"/account/totp/setup\">Set up an authenticator</a> "
-               "for faster, more secure sign-ins.</div>");
-    }
-  }
-
-  n = snprintf(
-      cp, crem,
-      "<section class=\"tab-panel active\" id=\"overview\">"
-      "%s"
-      "<div class=\"acct-grid\">"
-      /* Display Name */
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Display Name</label>"
-      "<form method=\"POST\" action=\"/account/display-name\" "
-      "class=\"form-inline\">"
-      "<forgo-input type=\"text\" name=\"display_name\" value=\"%s\" "
-      "required></forgo-input>"
-      "<button type=\"submit\" class=\"btn-primary btn-sm\">Save</button>"
-      "</form></div>"
-      /* Username */
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Username</label>"
-      "<form method=\"POST\" action=\"/account/username\" "
-      "class=\"form-inline\">"
-      "<span class=\"text-muted\">@</span>"
-      "<forgo-input type=\"text\" name=\"username\" id=\"username-input\" "
-      "value=\"%s\" required pattern=\"[a-z][a-z0-9_]{0,31}\"></forgo-input>"
-      "<button type=\"submit\" id=\"username-submit\" "
-      "class=\"btn-primary btn-sm\">Save</button>"
-      "</form>"
-      "<div id=\"username-status\" class=\"text-xs mt-1\"></div>"
-      "<div id=\"username-warning\" class=\"text-xs mt-1\" "
-      "style=\"color:var(--warn);display:none\">"
-      "Warning: Your current username @%s will become immediately "
-      "available to others.</div>"
-      "</div>"
-      /* Email */
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Email</label>"
-      "<div class=\"acct-email-row\">%s %s</div>"
-      "<form method=\"POST\" action=\"/account/email/change\" "
-      "class=\"form-inline mt-2\">"
-      "<forgo-input type=\"email\" name=\"email\" placeholder=\"New email\" "
-      "required></forgo-input>"
-      "<button type=\"submit\" class=\"btn-primary btn-sm\">"
-      "Change</button>"
-      "</form></div>"
-      "</div>"
-      "</section>",
-      banners, esc_acct_display, esc_acct_username, esc_acct_username,
-      acct_masked[0] ? esc_acct_masked
-                     : "<span class=\"text-muted\">Not set</span>",
-      user->email_verified ? "<span class=\"badge badge-ok\">Verified</span>"
-      : user->has_email ? "<span class=\"badge badge-warn\">Unverified</span>"
-                        : "");
-  cp += n;
-  crem -= (size_t)n;
-
-  /* ── Products / Explore section (SSE-populated) ── */
-  n = snprintf(
-      cp, crem,
-      "<section class=\"tab-panel\" id=\"domains\">"
-      "<h2>Your Products</h2>"
-      "<div class=\"user-products domains-live\">"
-      "<div class=\"empty\">Loading\xe2\x80\xa6</div></div>"
-      "<h2 class=\"mt-8 explore-heading\" style=\"display:none\">Explore</h2>"
-      "<div class=\"explore-domains\"></div>"
-      "</section>");
-  cp += n;
-  crem -= (size_t)n;
-
-  /* ── Security section ── */
-  snprintf(
-      cp, crem,
-      "<section class=\"tab-panel\" id=\"security\">"
-      "<div class=\"acct-grid\">"
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Authenticator</label>"
-      "<div class=\"flex items-center gap-2\">"
-      "<span class=\"badge %s\">%s</span>"
-      "<a href=\"/account/totp/setup\" class=\"text-sm\">%s</a>"
-      "</div></div>"
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Email Verification</label>"
-      "<div class=\"flex items-center gap-2\">"
-      "<span class=\"badge %s\">%s</span>%s"
-      "</div></div>"
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Recovery Codes</label>"
-      "<span class=\"text-muted text-sm\">%s</span>"
-      "</div>"
-      "</div>"
-      "<div class=\"acct-danger-zone\">"
-      "<label class=\"acct-label\">Danger Zone</label>"
-      "<form method=\"POST\" action=\"/account/delete\">"
-      "<button type=\"submit\" class=\"btn-danger btn-sm\" "
-      "data-action=\"acct-delete\">Delete Account</button></form>"
-      "</div>"
-      "</section>",
-      /* Authenticator: badge class, status text, action text */
-      has_totp ? "badge-ok" : "badge-muted",
-      has_totp ? "Enabled" : "Not configured", has_totp ? "Change" : "Set up",
-      /* Email: badge class, status text, action html */
-      user->email_verified ? "badge-ok"
-      : user->has_email    ? "badge-warn"
-                           : "badge-muted",
-      user->email_verified ? "Verified"
-      : user->has_email    ? "Unverified"
-                           : "Not set",
-      user->has_email && !user->email_verified
-          ? "<form method=\"POST\" action=\"/account/email/resend\" "
-            "style=\"display:inline\"><button type=\"submit\" "
-            "class=\"link text-sm\">Resend</button></form>"
-          : "",
-      /* Recovery */
-      has_recovery ? (codes_remaining > 3
-                          ? "codes available"
-                          : (codes_remaining > 0 ? "running low" : "all used"))
-                   : "Not generated");
-
-  /* Inject content into template */
-  ForgoTplVar acct_vars[] = {{"content", content}};
-  send_page(ctx, 200, asset_account_html, acct_vars, 1, NULL);
+  int has_codes = user->recovery_codes_enc_len > 0;
+  ForgoTplVar vars[] = {
+      {"name", name},
+      {"username", username},
+      {"email", esc_email},
+      {"verified", user->email_verified ? "1" : NULL},
+      {"unverified", user->has_email && !user->email_verified ? "1" : NULL},
+      {"totp", has_totp ? "1" : NULL},
+      {"codes", has_codes ? codes : NULL},
+      {"codes_low", has_codes && left <= 3 ? "1" : NULL},
+  };
+  send_page(ctx, 200, asset_account_html, vars, sizeof(vars) / sizeof(vars[0]),
+            NULL);
 }
 
 /* ── Join domain (self-service role assignment) ── */
