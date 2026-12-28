@@ -22,7 +22,7 @@
 
 # -- Build stage --------------------------------------------------------------
 
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS build
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS build
 
 ARG POSTGRES=0
 # There is no git here to ask for it: --build-arg VERSION=...
