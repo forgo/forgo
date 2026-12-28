@@ -45,11 +45,11 @@ form, .stack { display: grid; gap: var(--forgo-space-4); }
   text-align: center;
 }
 
-/* Room for the elements until they are there, so that nothing jumps */
-forgo-input:not(:defined), forgo-pin-input:not(:defined), forgo-button:not(:defined) {
-  display: block;
-  min-height: 32px;
-}
+/* Nothing shows until every element is there, so that nothing flashes or jumps.
+   If one never comes, the page shows without it. */
+html { background: var(--forgo-bg); }
+body:has(:not(:defined)) { visibility: hidden; animation: show-anyway 0s 1.5s forwards; }
+@keyframes show-anyway { to { visibility: visible; } }
 
 /* ── The account and admin pages ─────────────────────────────────── */
 h2 { margin: 0; font-size: var(--forgo-font-size-base); line-height: 1.3; }

@@ -42,10 +42,13 @@ check("Every element that the pages use is defined", used and not missing, missi
 # The files of forgo-ui that are embedded are those that the pages load
 if UI.is_dir():
     sys.path.insert(0, str(ROOT / "scripts"))
-    modules = importlib.import_module("ui-modules").modules(UI)
+    ui_modules = importlib.import_module("ui-modules")
+    modules = ui_modules.modules(UI)
     listed = (WEB / "ui-modules.txt").read_text().split()
     check("ui-modules.txt has what the pages load (make ui-modules)", modules == listed,
           set(modules) ^ set(listed))
+    check("... and head.html what every page does",
+          ui_modules.HEAD.read_text() == ui_modules.head(UI))
 else:
     print("  (forgo-ui isn't fetched: its list isn't tested)")
 

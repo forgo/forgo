@@ -1,7 +1,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2L4 8v8c0 7.7 5.1 14.9 12 16 6.9-1.1 12-8.3 12-16V8L16 2z' fill='%236d9cff'/></svg>">
+<!-- make ui-modules -->
+<link rel="modulepreload" href="/static/ui/src/components/alert/alert.js">
+<link rel="modulepreload" href="/static/ui/src/components/base.js">
+<link rel="modulepreload" href="/static/ui/src/components/button/button.js">
+<link rel="modulepreload" href="/static/ui/src/components/card/card.js">
+<link rel="modulepreload" href="/static/ui/src/components/copy-button/copy-button.js">
+<link rel="modulepreload" href="/static/ui/src/components/empty/empty.js">
+<link rel="modulepreload" href="/static/ui/src/components/form-field/form-field.js">
+<link rel="modulepreload" href="/static/ui/src/components/icon/registry.js">
+<link rel="modulepreload" href="/static/ui/src/components/input/input.js">
+<link rel="modulepreload" href="/static/ui/src/components/pin-input/pin-input.js">
+<link rel="modulepreload" href="/static/ui/src/components/textarea/textarea.js">
+<link rel="modulepreload" href="/static/ui/src/shared/announce.js">
+<link rel="modulepreload" href="/static/ui/src/shared/clipboard.js">
+<link rel="modulepreload" href="/static/ui/src/shared/commands.js">
+<link rel="modulepreload" href="/static/ui/src/shared/css-length.js">
+<link rel="modulepreload" href="/static/ui/src/shared/cut-text.js">
+<link rel="modulepreload" href="/static/ui/src/shared/describe.js">
+<link rel="modulepreload" href="/static/ui/src/shared/escape.js">
+<link rel="modulepreload" href="/static/ui/src/shared/flat-tree.js">
+<link rel="modulepreload" href="/static/ui/src/shared/floating-controller.js">
+<link rel="modulepreload" href="/static/ui/src/shared/kinds.js">
+<link rel="modulepreload" href="/static/ui/src/shared/look.js">
+<link rel="modulepreload" href="/static/ui/src/shared/one-time-code.js">
+<link rel="modulepreload" href="/static/ui/src/shared/popup.js">
+<link rel="modulepreload" href="/static/ui/src/shared/positioning.js">
+<link rel="modulepreload" href="/static/ui/src/shared/shape.js">
+<link rel="modulepreload" href="/static/ui/src/shared/slots.js">
+<link rel="modulepreload" href="/static/ui/src/shared/spinner.js">
+<link rel="modulepreload" href="/static/ui/src/shared/states.js">
+<link rel="modulepreload" href="/static/ui/src/shared/tabbables.js">
+<link rel="modulepreload" href="/static/ui/src/shared/tip.js">
+<link rel="modulepreload" href="/static/ui/src/shared/trigger.js">
+<link rel="modulepreload" href="/static/ui/src/shared/type.js">
+<!-- end -->
+<link rel="preload" as="style" href="/static/ui/theme/tokens.css">
 <link rel="stylesheet" href="/static/ui/theme/default-theme.css">
 <link rel="stylesheet" href="/static/pages.css">
 <script src="/static/theme.js"></script>
-<script type="module" src="/static/ui.js"></script>
+<script type="module" src="/static/ui.js" blocking="render"></script>

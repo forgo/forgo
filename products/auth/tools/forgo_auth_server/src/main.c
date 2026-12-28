@@ -138,6 +138,7 @@ static time_t g_old_admin_token_expires = 0;
 
 /* Security headers — built at startup, swapped per-route for CORS */
 static char g_static_headers[256];
+static char g_lasting_headers[256];
 static char g_public_headers[2048];
 static char g_admin_headers[2048];
 
@@ -793,7 +794,10 @@ static int serve_dev_asset(ForgoHttpCtx *ctx, const char *url_path) {
 }
 
 /* Try serving a static embedded asset. Returns 0 if served. */
-static int serve_static_asset(ForgoHttpCtx *ctx, const char *url_path) {
+/* lasting: the address has this build's version, so what it gives never changes
+   and browsers needn't ask again. */
+static int serve_static_asset(ForgoHttpCtx *ctx, const char *url_path,
+                              int lasting) {
   /* Try dev assets first */
   if (g_dev_assets_path && !strstr(url_path, "..") &&
       serve_dev_asset(ctx, url_path) == 0)
@@ -820,7 +824,7 @@ static int serve_static_asset(ForgoHttpCtx *ctx, const char *url_path) {
     int same = ctx->if_none_match && strstr(ctx->if_none_match, tags[i]);
     char extra[64];
     snprintf(extra, sizeof(extra), "ETag: %s\r\n", tags[i]);
-    ctx->_default_headers = g_static_headers;
+    ctx->_default_headers = lasting ? g_lasting_headers : g_static_headers;
     forgo_http_respond_extra(ctx, same ? 304 : 200, web_assets[i].content_type,
                              extra, same ? NULL : data);
     return 0;
@@ -1689,7 +1693,7 @@ static void handle_admin_events(ForgoHttpCtx *ctx) {
 
 static void handle_admin_page(ForgoHttpCtx *ctx) {
   if (has_admin_session(ctx)) {
-    if (serve_static_asset(ctx, "/admin/") != 0)
+    if (serve_static_asset(ctx, "/admin/", 0) != 0)
       forgo_http_respond(ctx, 200, "text/html; charset=utf-8",
                          (const char *)asset_admin_html);
   } else {
@@ -1701,7 +1705,7 @@ static void handle_admin_page(ForgoHttpCtx *ctx) {
       ForgoTplVar vars[] = {{"username", esc_uname}};
       send_page(ctx, 403, asset_admin_403_html, vars, 1, NULL);
     } else {
-      if (serve_static_asset(ctx, "/admin/login") != 0)
+      if (serve_static_asset(ctx, "/admin/login", 0) != 0)
         forgo_http_respond(ctx, 200, "text/html; charset=utf-8",
                            (const char *)asset_login_html);
     }
@@ -4518,7 +4522,7 @@ static void handle_root(ForgoHttpCtx *ctx) {
 }
 
 static void handle_components_showcase(ForgoHttpCtx *ctx) {
-  if (serve_static_asset(ctx, "/components") != 0)
+  if (serve_static_asset(ctx, "/components", 0) != 0)
     forgo_http_respond(ctx, 200, "text/html; charset=utf-8",
                        (const char *)asset_components_showcase_html);
 }
@@ -4551,7 +4555,7 @@ static void handle_static(ForgoHttpCtx *ctx) {
   char url_path[1024];
   snprintf(url_path, sizeof(url_path), "/static/%s",
            forgo_http_param(ctx, "file"));
-  if (serve_static_asset(ctx, url_path) != 0)
+  if (serve_static_asset(ctx, url_path, 0) != 0)
     forgo_http_respond(ctx, 404, "text/plain", "Not Found");
 }
 
@@ -4567,9 +4571,22 @@ static void handle_not_found(ForgoHttpCtx *ctx) {
   /* Nested static files (e.g. /static/components/base.js) — try dev then embedded */
   if (strncmp(ctx->path, "/static/", 8) == 0 &&
       strcmp(ctx->method, "GET") == 0) {
-    if (g_dev_assets_path && !strstr(ctx->path, "..")) {
+    /* /static/~VERSION/x.js, as the pages ask for it. Another version is that
+       of a page from before an update: it gets what there is now. */
+    const char *path = ctx->path, *file = path + 8;
+    char plain[1024];
+    int lasting = 0;
+    if (*file == '~' && strchr(file, '/')) {
+      file = strchr(file, '/') + 1;
+      snprintf(plain, sizeof(plain), "/static/%s", file);
+      lasting = strncmp(path, "/static/~" WEB_VERSION "/",
+                        sizeof("/static/~" WEB_VERSION "/") - 1) == 0;
+      path = plain;
+      file = plain + 8;
+    }
+    if (g_dev_assets_path && !strstr(path, "..")) {
       /* In dev mode, serve directly from disk */
-      const char *rel = ctx->path + 8; /* skip "/static/" */
+      const char *rel = file;
       char fpath[1024];
       snprintf(fpath, sizeof(fpath), "%s/%s", g_dev_assets_path, rel);
       int fd = open(fpath, O_RDONLY);
@@ -4595,7 +4612,7 @@ static void handle_not_found(ForgoHttpCtx *ctx) {
         }
       }
     }
-    if (serve_static_asset(ctx, ctx->path) == 0)
+    if (serve_static_asset(ctx, path, lasting) == 0)
       return;
   }
   /* Admin SPA catch-all */
@@ -6223,6 +6240,10 @@ int main(int argc, char **argv) {
 
     snprintf(g_static_headers, sizeof(g_static_headers),
              "Cache-Control: no-cache\r\n"
+             "X-Content-Type-Options: nosniff\r\n%s",
+             hsts);
+    snprintf(g_lasting_headers, sizeof(g_lasting_headers),
+             "Cache-Control: public, max-age=31536000, immutable\r\n"
              "X-Content-Type-Options: nosniff\r\n%s",
              hsts);
 

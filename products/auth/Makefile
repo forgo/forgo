@@ -210,7 +210,7 @@ $(UI_FETCHED): scripts/fetch-forgo-ui.sh
 	@scripts/fetch-forgo-ui.sh $(UI) && touch $@
 
 ui-modules: $(UI_FETCHED)
-	scripts/ui-modules.py $(UI) > $(WEB_DIR)/ui-modules.txt
+	scripts/ui-modules.py $(UI)
 
 # Vendored forgo-ui library (pinned via scripts/sync-forgo-ui.sh). Each .js
 # is embedded at a URL that mirrors its on-disk path under web/, so the
