@@ -40,9 +40,12 @@ SAFE = "a&quot; data-x=&#39;1&#39; &lt;b&gt; &amp; 0"
 PAGE = """globalThis.document = {createElement: () => ({
   set textContent(t) { this.t = t; },
   get innerHTML() { return this.t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }})};"""
+# As a module, whatever Node's version makes of a .js file without package.json
+MODULE = ("({ esc } = await import('data:text/javascript;base64,' + Buffer.from("
+          "await (await import('node:fs/promises')).readFile(new URL(f))).toString('base64')))")
 if shutil.which("node"):
-    for name, load in (("shared/escape.js", "({ esc } = await import(f))"),
-                       ("vendor/forgo-ui/src/shared/escape.js", "({ esc } = await import(f))"),
+    for name, load in (("shared/escape.js", MODULE),
+                       ("vendor/forgo-ui/src/shared/escape.js", MODULE),
                        ("utils.js", "esc = new Function(await (await import('node:fs/promises'))"
                                     ".readFile(new URL(f), 'utf8') + ';return esc')()")):
         code = (f"{PAGE} let esc; const f = {(WEB / name).as_uri()!r}; {load};"
