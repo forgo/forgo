@@ -22,7 +22,7 @@
 
 # -- Build stage --------------------------------------------------------------
 
-FROM alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 AS build
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS build
 
 ARG POSTGRES=0
 # There is no git here to ask for it: --build-arg VERSION=...
@@ -42,12 +42,28 @@ COPY third_party/ third_party/
 COPY scripts/ scripts/
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 
+# libpq can sign in to a database through a browser (OAuth). That part needs
+# curl and all that curl needs, and a server has no use for it. This stands in
+# for it, and the connection fails with this reason if a database asks for it.
+COPY <<EOF /oauth/none.c
+#include <libpq-fe.h>
+int pg_start_oauthbearer(PGconn *conn, PGoauthBearerRequestV2 *request);
+int pg_start_oauthbearer(PGconn *conn, PGoauthBearerRequestV2 *request) {
+    (void)conn;
+    request->error = "this build has no OAuth for database connections";
+    return -1;
+}
+EOF
+
 # Static libpq needs its own dependencies, and the variants of two that are
 # meant for it.
 RUN set -- SQLITE=1 LDFLAGS=-static-pie VERSION="$VERSION"; \
     if [ "$POSTGRES" = "1" ]; then \
+        cc -Wall -Wextra -Werror -O2 -fPIE $(pkg-config --cflags libpq) \
+            -c /oauth/none.c -o /oauth/none.o && \
         set -- "$@" POSTGRES=1 LIBPQ_LIBS="$(pkg-config --libs --static libpq | \
-            sed 's/-lpgcommon/-lpgcommon_shlib/g; s/-lpgport/-lpgport_shlib/g')"; \
+            sed 's/-lpgcommon/-lpgcommon_shlib/g; s/-lpgport/-lpgport_shlib/g; \
+                 s|-lpq-oauth|/oauth/none.o|; s/-lcurl//')"; \
     fi; \
     unset POSTGRES VERSION; \
     make -j"$(nproc)" forgo-auth-server forgo-auth "$@" && \
