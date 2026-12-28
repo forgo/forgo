@@ -1,0 +1,12 @@
+{{- if .Values.config.enabled }}
+apiVersion: v1
+kind: Secret # it can have the secrets of clients
+metadata:
+  name: {{ include "forgo.fullname" . }}-config
+  labels:
+    {{- include "forgo.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  config.json: |
+    {{- .Values.config.json | nindent 4 }}
+{{- end }}

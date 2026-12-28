@@ -1,0 +1,116 @@
+# =============================================================================
+# forgo-auth local development Docker Compose
+#
+# Usage:
+#   docker compose --profile dev up      # single replica, dev mode
+#   docker compose --profile ha up       # 2 servers on one SQLite file: on one
+#                                        # machine that works, over a network not
+#   docker compose --profile pg up       # PostgreSQL backend
+#
+# For development: the token and keys below are public, so the ports are only
+# open to this machine.
+#
+# The server isn't root. A volume made by an earlier version is: remove it with
+# "docker compose down -v", which deletes its data.
+#
+# All dev profiles share the same admin token via the &dev-env YAML anchor
+# below. The token value MUST match FORGO_AUTH_DEV_ADMIN_TOKEN in
+# libs/forgo_auth_config/include/forgo_auth_config.h — that header is the
+# canonical source of truth for the dev admin token. Update both together.
+# =============================================================================
+
+x-dev-env: &dev-env
+  FORGO_AUTH_ADMIN_TOKEN: dev-token # keep in sync with FORGO_AUTH_DEV_ADMIN_TOKEN
+  FORGO_AUTH_ENCRYPTION_KEY: Zm9yZ28tZGV2LWVuY3J5cHRpb24ta2V5LTMyYnl0ZXM= # FORGO_AUTH_DEV_ENCRYPTION_KEY, only for localhost
+
+services:
+  # -- Dev profile: single replica, dev mode -----------------------------------
+  forgo-auth:
+    profiles: ["dev"]
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./tools/forgo_auth_server/web:/web:ro
+      - forgo-auth-data:/data
+    environment:
+      <<: *dev-env
+      FORGO_AUTH_STORE: "sqlite:/data/forgo.db"
+    command: ["--dev-assets", "/web"]
+
+  # -- HA profile: 2-replica horizontal scaling (shared SQLite) ---------------
+  forgo-auth-a:
+    profiles: ["ha"]
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - ./tools/forgo_auth_server/web:/web:ro
+      - forgo-auth-ha-data:/data
+    environment:
+      <<: *dev-env
+      FORGO_AUTH_STORE: "sqlite:/data/forgo.db"
+      FORGO_AUTH_KEYRING_PATH: /data/keyring
+    command: ["--dev-assets", "/web"]
+
+  forgo-auth-b:
+    profiles: ["ha"]
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+    ports:
+      - "127.0.0.1:8082:8080"
+    volumes:
+      - ./tools/forgo_auth_server/web:/web:ro
+      - forgo-auth-ha-data:/data
+    environment:
+      <<: *dev-env
+      FORGO_AUTH_STORE: "sqlite:/data/forgo.db"
+      FORGO_AUTH_KEYRING_PATH: /data/keyring
+    command: ["--dev-assets", "/web"]
+
+  # -- Postgres profile -------------------------------------------------------
+  postgres:
+    profiles: ["pg"]
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: forgo_auth
+      POSTGRES_USER: forgo_auth
+      POSTGRES_PASSWORD: forgo_auth
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forgo_auth"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
+  forgo-auth-pg:
+    profiles: ["pg"]
+    build:
+      context: .
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        POSTGRES: 1
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./tools/forgo_auth_server/web:/web:ro
+    environment:
+      <<: *dev-env
+      FORGO_AUTH_STORE: "postgres://forgo_auth:forgo_auth@postgres/forgo_auth"
+    command: ["--dev-assets", "/web"]
+
+volumes:
+  forgo-auth-data:
+  forgo-auth-ha-data:
+  pg-data:

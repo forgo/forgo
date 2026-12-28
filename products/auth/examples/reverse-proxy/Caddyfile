@@ -1,0 +1,57 @@
+# =============================================================================
+# Caddy reverse proxy for forgo OAuth 2.0 server
+#
+# Usage:
+#   caddy run --config Caddyfile
+#
+# Caddy automatically obtains and renews TLS certificates from Let's Encrypt.
+# No manual certificate management required.
+# =============================================================================
+
+auth.example.com {
+	# -- TLS (automatic via Let's Encrypt) ------------------------------------
+	# Caddy handles certificate issuance, renewal, and OCSP stapling
+	# automatically. No configuration needed for most deployments.
+	#
+	# To use a custom certificate instead:
+	# tls /path/to/fullchain.pem /path/to/privkey.pem
+
+	# The server sends its own security headers. A second
+	# Content-Security-Policy would count too: with form-action 'self',
+	# browsers stop the way back to an application after a login.
+
+	# -- Rate limiting --------------------------------------------------------
+	# forgo limits each client address itself. It believes the address this
+	# proxy gives it, as long as both are on one machine: otherwise set
+	# FORGO_AUTH_TRUSTED_PROXIES. Caddy needs a plugin to limit more.
+
+	# -- Admin dashboard (optional: restrict to internal networks) ------------
+	@admin path /admin/*
+	route @admin {
+		# Uncomment to restrict admin access to internal networks:
+		# @blocked not remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.1
+		# respond @blocked 403
+
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# -- REST API (optional: restrict to internal networks) -------------------
+	@api path /api/v1/*
+	route @api {
+		# Uncomment to restrict API access to internal networks:
+		# @apiblocked not remote_ip 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.1
+		# respond @apiblocked 403
+
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# -- Health checks (skip access log) --------------------------------------
+	@health path /api/v1/health /api/v1/ready
+	handle @health {
+		skip_log
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# -- All other routes ------------------------------------------------------
+	reverse_proxy 127.0.0.1:8080
+}

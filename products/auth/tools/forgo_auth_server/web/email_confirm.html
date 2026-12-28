@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+{{> partials/meta.html}}
+<title>Confirm Email Change</title>
+</head>
+<body>
+<div class="narrow">
+<h1 class="text-center">Confirm Email Change</h1>
+<p class="text-center">We sent a code to <strong>{{masked_email}}</strong>.</p>
+<form method="POST" action="/account/email/confirm">
+<input type="hidden" name="email" value="{{email}}">
+<input type="hidden" name="email_hash" value="{{email_hash}}">
+<div class="form-row">
+<label>Verification Code</label>
+<input type="text" name="code" placeholder="ABCD2345" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="10" required class="code-input" autofocus>
+</div>
+<button type="submit" class="btn-primary w-full mt-3">Confirm</button>
+</form>
+<p class="text-center mt-3"><a href="/account">Cancel</a></p>
+</div>
+</body>
+</html>

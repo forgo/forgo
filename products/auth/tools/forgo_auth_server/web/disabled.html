@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account Disabled &middot; forgo</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2L4 8v8c0 7.7 5.1 14.9 12 16 6.9-1.1 12-8.3 12-16V8L16 2z' fill='%236d9cff'/></svg>">
+<link rel="stylesheet" href="/static/theme/forgo-theme.css">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+</head>
+<body>
+<div class="narrow">
+<div class="text-center">
+  <h1>Account Disabled</h1>
+  <p class="subtitle">Your account has been disabled by an administrator.</p>
+</div>
+<div class="box mt-6">
+<form method="POST" action="/disabled">
+  <input type="hidden" name="username" value="{{username}}">
+  <label for="message">Appeal Message</label>
+  <textarea id="message" name="message" rows="4" minlength="1" maxlength="200" required
+    placeholder="Explain why your account should be re-enabled..."
+    class="mt-2" style="resize:vertical"></textarea>
+  <p class="text-muted text-xs" style="margin-top:4px">Max 200 characters</p>
+  <div class="consent-actions">
+    <button type="submit" class="btn-primary">Submit Appeal</button>
+  </div>
+</form>
+</div>
+<p class="text-center text-sm text-muted mt-4">
+  <a href="/login">Back to sign in</a>
+</p>
+</div>
+</body>
+</html>
