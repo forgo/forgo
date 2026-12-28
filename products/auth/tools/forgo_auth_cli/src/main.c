@@ -18,6 +18,7 @@
 
 #define _GNU_SOURCE
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,6 +60,36 @@ static int g_color = 1;
 /* ========================================================================= */
 /*  HTTP client                                                              */
 /* ========================================================================= */
+
+/* Append to a text of cap bytes. What doesn't fit isn't sent cut off: a path
+   without its end could name something else. */
+__attribute__((format(printf, 3, 0))) static void
+vadd(char *text, size_t cap, const char *fmt, va_list ap) {
+  size_t len = strlen(text);
+  int n = vsnprintf(text + len, cap - len, fmt, ap);
+  if (n < 0 || (size_t)n >= cap - len) {
+    fprintf(stderr, "forgo-auth: an argument is too long\n");
+    exit(1);
+  }
+}
+
+__attribute__((format(printf, 3, 4))) static void add(char *text, size_t cap,
+                                                      const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  vadd(text, cap, fmt, ap);
+  va_end(ap);
+}
+
+/* The same, from the start */
+__attribute__((format(printf, 3, 4))) static void put(char *text, size_t cap,
+                                                      const char *fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  text[0] = '\0';
+  vadd(text, cap, fmt, ap);
+  va_end(ap);
+}
 
 static int parse_url(const char *url, char *host, size_t hcap, int *port,
                      char *path, size_t pcap) {
@@ -105,9 +136,9 @@ static int http_request(const char *method, const char *api_path,
 
   char full_path[512];
   if (strcmp(base_path, "/") == 0)
-    snprintf(full_path, sizeof(full_path), "%s", api_path);
+    put(full_path, sizeof(full_path), "%s", api_path);
   else
-    snprintf(full_path, sizeof(full_path), "%s%s", base_path, api_path);
+    put(full_path, sizeof(full_path), "%s%s", base_path, api_path);
 
   char port_str[8];
   snprintf(port_str, sizeof(port_str), "%d", port);
@@ -135,30 +166,29 @@ static int http_request(const char *method, const char *api_path,
   }
 
   char req[BUF_SIZE];
-  int rlen;
   if (body && *body) {
-    rlen = snprintf(req, sizeof(req),
-                    "%s %s HTTP/1.1\r\n"
-                    "Host: %s:%d\r\n"
-                    "Content-Type: application/json\r\n"
-                    "Content-Length: %zu\r\n"
-                    "%s%s%s"
-                    "Connection: close\r\n\r\n%s",
-                    method, full_path, host, port, strlen(body),
-                    g_token ? "Authorization: Bearer " : "",
-                    g_token ? g_token : "", g_token ? "\r\n" : "", body);
+    put(req, sizeof(req),
+        "%s %s HTTP/1.1\r\n"
+        "Host: %s:%d\r\n"
+        "Content-Type: application/json\r\n"
+        "Content-Length: %zu\r\n"
+        "%s%s%s"
+        "Connection: close\r\n\r\n%s",
+        method, full_path, host, port, strlen(body),
+        g_token ? "Authorization: Bearer " : "", g_token ? g_token : "",
+        g_token ? "\r\n" : "", body);
   } else {
-    rlen = snprintf(req, sizeof(req),
-                    "%s %s HTTP/1.1\r\n"
-                    "Host: %s:%d\r\n"
-                    "%s%s%s"
-                    "Connection: close\r\n\r\n",
-                    method, full_path, host, port,
-                    g_token ? "Authorization: Bearer " : "",
-                    g_token ? g_token : "", g_token ? "\r\n" : "");
+    put(req, sizeof(req),
+        "%s %s HTTP/1.1\r\n"
+        "Host: %s:%d\r\n"
+        "%s%s%s"
+        "Connection: close\r\n\r\n",
+        method, full_path, host, port, g_token ? "Authorization: Bearer " : "",
+        g_token ? g_token : "", g_token ? "\r\n" : "");
   }
 
-  if (write(sock, req, (size_t)rlen) != rlen) {
+  size_t rlen = strlen(req);
+  if (write(sock, req, rlen) != (ssize_t)rlen) {
     close(sock);
     return -1;
   }
@@ -198,9 +228,9 @@ static int http_post_form(const char *api_path, const char *form_body,
 
   char full_path[512];
   if (strcmp(base_path, "/") == 0)
-    snprintf(full_path, sizeof(full_path), "%s", api_path);
+    put(full_path, sizeof(full_path), "%s", api_path);
   else
-    snprintf(full_path, sizeof(full_path), "%s%s", base_path, api_path);
+    put(full_path, sizeof(full_path), "%s%s", base_path, api_path);
 
   char port_str[8];
   snprintf(port_str, sizeof(port_str), "%d", port);
@@ -224,15 +254,16 @@ static int http_post_form(const char *api_path, const char *form_body,
     return -1;
 
   char req[4096];
-  int rlen = snprintf(req, sizeof(req),
-                      "POST %s HTTP/1.0\r\n"
-                      "Host: %s:%d\r\n"
-                      "Content-Type: application/x-www-form-urlencoded\r\n"
-                      "Content-Length: %zu\r\n"
-                      "Connection: close\r\n\r\n%s",
-                      full_path, host, port, strlen(form_body), form_body);
+  put(req, sizeof(req),
+      "POST %s HTTP/1.0\r\n"
+      "Host: %s:%d\r\n"
+      "Content-Type: application/x-www-form-urlencoded\r\n"
+      "Content-Length: %zu\r\n"
+      "Connection: close\r\n\r\n%s",
+      full_path, host, port, strlen(form_body), form_body);
 
-  if (write(sock, req, (size_t)rlen) != rlen) {
+  size_t rlen = strlen(req);
+  if (write(sock, req, rlen) != (ssize_t)rlen) {
     close(sock);
     return -1;
   }
@@ -337,7 +368,7 @@ static void cmd_clients_list(void) {
 
 static void cmd_clients_get(const char *id) {
   char path[256];
-  snprintf(path, sizeof(path), "/api/v1/clients/%s", id);
+  put(path, sizeof(path), "/api/v1/clients/%s", id);
   char resp[BUF_SIZE];
   print_result(http_request("GET", path, NULL, resp, sizeof(resp)), resp);
 }
@@ -362,17 +393,14 @@ static void cmd_clients_add(int argc, char **argv) {
   }
 
   char body[1024];
-  int n = snprintf(body, sizeof(body), "{\"client_id\":\"%s\"", id);
+  put(body, sizeof(body), "{\"client_id\":\"%s\"", id);
   if (secret)
-    n += snprintf(body + n, sizeof(body) - (size_t)n,
-                  ",\"client_secret\":\"%s\"", secret);
+    add(body, sizeof(body), ",\"client_secret\":\"%s\"", secret);
   if (redirect)
-    n += snprintf(body + n, sizeof(body) - (size_t)n,
-                  ",\"redirect_uri\":\"%s\"", redirect);
+    add(body, sizeof(body), ",\"redirect_uri\":\"%s\"", redirect);
   if (domain)
-    n += snprintf(body + n, sizeof(body) - (size_t)n, ",\"domain_id\":\"%s\"",
-                  domain);
-  snprintf(body + n, sizeof(body) - (size_t)n, "}");
+    add(body, sizeof(body), ",\"domain_id\":\"%s\"", domain);
+  add(body, sizeof(body), "}");
 
   char resp[BUF_SIZE];
   print_result(
@@ -381,7 +409,7 @@ static void cmd_clients_add(int argc, char **argv) {
 
 static void cmd_clients_delete(const char *id) {
   char path[256];
-  snprintf(path, sizeof(path), "/api/v1/clients/%s", id);
+  put(path, sizeof(path), "/api/v1/clients/%s", id);
   char resp[BUF_SIZE];
   print_result(http_request("DELETE", path, NULL, resp, sizeof(resp)), resp);
 }
@@ -396,7 +424,7 @@ static void cmd_domains_list(void) {
 
 static void cmd_domains_get(const char *id) {
   char path[256];
-  snprintf(path, sizeof(path), "/api/v1/domains/%s", id);
+  put(path, sizeof(path), "/api/v1/domains/%s", id);
   char resp[BUF_SIZE];
   print_result(http_request("GET", path, NULL, resp, sizeof(resp)), resp);
 }
@@ -418,12 +446,11 @@ static void cmd_domains_add(int argc, char **argv) {
   }
 
   char body[1024];
-  int n = snprintf(body, sizeof(body),
-                   "{\"domain_id\":\"%s\",\"display_name\":\"%s\"", id, name);
+  put(body, sizeof(body), "{\"domain_id\":\"%s\",\"display_name\":\"%s\"", id,
+      name);
   if (audience)
-    n += snprintf(body + n, sizeof(body) - (size_t)n,
-                  ",\"audience_url\":\"%s\"", audience);
-  snprintf(body + n, sizeof(body) - (size_t)n, "}");
+    add(body, sizeof(body), ",\"audience_url\":\"%s\"", audience);
+  add(body, sizeof(body), "}");
 
   char resp[BUF_SIZE];
   print_result(
@@ -432,7 +459,7 @@ static void cmd_domains_add(int argc, char **argv) {
 
 static void cmd_domains_delete(const char *id) {
   char path[256];
-  snprintf(path, sizeof(path), "/api/v1/domains/%s", id);
+  put(path, sizeof(path), "/api/v1/domains/%s", id);
   char resp[BUF_SIZE];
   print_result(http_request("DELETE", path, NULL, resp, sizeof(resp)), resp);
 }
@@ -449,7 +476,7 @@ static void cmd_scopes_list(int argc, char **argv) {
     exit(1);
   }
   char path[256];
-  snprintf(path, sizeof(path), "/api/v1/scopes?domain_id=%s", domain);
+  put(path, sizeof(path), "/api/v1/scopes?domain_id=%s", domain);
   char resp[BUF_SIZE];
   print_result(http_request("GET", path, NULL, resp, sizeof(resp)), resp);
 }
@@ -471,9 +498,9 @@ static void cmd_scopes_add(int argc, char **argv) {
     exit(1);
   }
   char body[512];
-  snprintf(body, sizeof(body),
-           "{\"name\":\"%s\",\"description\":\"%s\",\"domain_id\":\"%s\"}",
-           name, desc ? desc : "", domain);
+  put(body, sizeof(body),
+      "{\"name\":\"%s\",\"description\":\"%s\",\"domain_id\":\"%s\"}", name,
+      desc ? desc : "", domain);
   char resp[BUF_SIZE];
   print_result(http_request("POST", "/api/v1/scopes", body, resp, sizeof(resp)),
                resp);
@@ -493,7 +520,7 @@ static void cmd_scopes_delete(int argc, char **argv) {
     exit(1);
   }
   char path[256];
-  snprintf(path, sizeof(path), "/api/v1/scopes/%s?domain_id=%s", name, domain);
+  put(path, sizeof(path), "/api/v1/scopes/%s?domain_id=%s", name, domain);
   char resp[BUF_SIZE];
   print_result(http_request("DELETE", path, NULL, resp, sizeof(resp)), resp);
 }
@@ -510,7 +537,7 @@ static void cmd_roles_list(int argc, char **argv) {
     exit(1);
   }
   char path[256];
-  snprintf(path, sizeof(path), "/api/v1/roles?domain_id=%s", domain);
+  put(path, sizeof(path), "/api/v1/roles?domain_id=%s", domain);
   char resp[BUF_SIZE];
   print_result(http_request("GET", path, NULL, resp, sizeof(resp)), resp);
 }
@@ -535,31 +562,24 @@ static void cmd_roles_add(int argc, char **argv) {
   char scopes_json[512];
   if (scopes && *scopes) {
     char buf[256];
-    snprintf(buf, sizeof(buf), "%s", scopes);
-    char *p = scopes_json;
-    size_t rem = sizeof(scopes_json);
-    int n = snprintf(p, rem, "[");
-    p += n;
-    rem -= (size_t)n;
+    put(buf, sizeof(buf), "%s", scopes);
+    put(scopes_json, sizeof(scopes_json), "[");
     int first = 1;
     char *saveptr = NULL;
-    char *tok = strtok_r(buf, " ", &saveptr);
-    while (tok) {
-      n = snprintf(p, rem, "%s\"%s\"", first ? "" : ",", tok);
-      p += n;
-      rem -= (size_t)n;
+    for (char *tok = strtok_r(buf, " ", &saveptr); tok;
+         tok = strtok_r(NULL, " ", &saveptr)) {
+      add(scopes_json, sizeof(scopes_json), "%s\"%s\"", first ? "" : ",", tok);
       first = 0;
-      tok = strtok_r(NULL, " ", &saveptr);
     }
-    snprintf(p, rem, "]");
+    add(scopes_json, sizeof(scopes_json), "]");
   } else {
     snprintf(scopes_json, sizeof(scopes_json), "[]");
   }
 
   char body[1024];
-  snprintf(body, sizeof(body),
-           "{\"name\":\"%s\",\"scopes\":%s,\"domain_id\":\"%s\"}", name,
-           scopes_json, domain);
+  put(body, sizeof(body),
+      "{\"name\":\"%s\",\"scopes\":%s,\"domain_id\":\"%s\"}", name, scopes_json,
+      domain);
   char resp[BUF_SIZE];
   print_result(http_request("POST", "/api/v1/roles", body, resp, sizeof(resp)),
                resp);
@@ -579,7 +599,7 @@ static void cmd_roles_delete(int argc, char **argv) {
     exit(1);
   }
   char path[256];
-  snprintf(path, sizeof(path), "/api/v1/roles/%s?domain_id=%s", name, domain);
+  put(path, sizeof(path), "/api/v1/roles/%s?domain_id=%s", name, domain);
   char resp[BUF_SIZE];
   print_result(http_request("DELETE", path, NULL, resp, sizeof(resp)), resp);
 }
@@ -790,7 +810,7 @@ static void cmd_device(int argc, char **argv) {
 
   /* Step 1: Request device code */
   char form[512];
-  snprintf(form, sizeof(form), "client_id=%s&scope=%s", client, scope);
+  put(form, sizeof(form), "client_id=%s&scope=%s", client, scope);
   char resp[4096] = {0};
   int status = http_post_form("/oauth/device/code", form, resp, sizeof(resp));
   if (status < 200 || status >= 300) {
