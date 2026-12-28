@@ -892,6 +892,7 @@ static int send_email(const char *type, const char *to, const char *subject,
     return 0;
   }
   /* The store and the clients stay the parent's: only close them here */
+  forgo_crypto_random_close();
   for (int fd = 3; fd < 4096; fd++)
     close(fd);
   signal(SIGTERM, SIG_DFL);

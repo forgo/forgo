@@ -63,6 +63,10 @@ int forgo_crypto_random_bytes(void *buf, size_t len) {
   return 0;
 }
 
+void forgo_crypto_random_close(void) {
+  randombytes_close();
+}
+
 int forgo_crypto_constant_time_cmp(const void *a, const void *b, size_t len) {
   return sodium_memcmp(a, b, len);
 }
