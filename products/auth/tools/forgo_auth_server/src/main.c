@@ -138,6 +138,7 @@ static time_t g_old_admin_token_expires = 0;
 
 /* Security headers — built at startup, swapped per-route for CORS */
 static char g_static_headers[256];
+static char g_lasting_headers[256];
 static char g_public_headers[2048];
 static char g_admin_headers[2048];
 
@@ -612,8 +613,6 @@ static const char *dev_asset_filename(const char *url_path) {
     return "invite.html";
   if (strcmp(url_path, "/account") == 0)
     return "account.html";
-  if (strcmp(url_path, "/components") == 0)
-    return "components_showcase.html";
   return NULL;
 }
 
@@ -793,7 +792,10 @@ static int serve_dev_asset(ForgoHttpCtx *ctx, const char *url_path) {
 }
 
 /* Try serving a static embedded asset. Returns 0 if served. */
-static int serve_static_asset(ForgoHttpCtx *ctx, const char *url_path) {
+/* lasting: the address has this build's version, so what it gives never changes
+   and browsers needn't ask again. */
+static int serve_static_asset(ForgoHttpCtx *ctx, const char *url_path,
+                              int lasting) {
   /* Try dev assets first */
   if (g_dev_assets_path && !strstr(url_path, "..") &&
       serve_dev_asset(ctx, url_path) == 0)
@@ -820,7 +822,7 @@ static int serve_static_asset(ForgoHttpCtx *ctx, const char *url_path) {
     int same = ctx->if_none_match && strstr(ctx->if_none_match, tags[i]);
     char extra[64];
     snprintf(extra, sizeof(extra), "ETag: %s\r\n", tags[i]);
-    ctx->_default_headers = g_static_headers;
+    ctx->_default_headers = lasting ? g_lasting_headers : g_static_headers;
     forgo_http_respond_extra(ctx, same ? 304 : 200, web_assets[i].content_type,
                              extra, same ? NULL : data);
     return 0;
@@ -892,6 +894,7 @@ static int send_email(const char *type, const char *to, const char *subject,
     return 0;
   }
   /* The store and the clients stay the parent's: only close them here */
+  forgo_crypto_random_close();
   for (int fd = 3; fd < 4096; fd++)
     close(fd);
   signal(SIGTERM, SIG_DFL);
@@ -1191,6 +1194,71 @@ static void authorize_error(ForgoHttpCtx *ctx,
                    NULL);
 }
 
+/* An application as people see it: the name and icon of its domain, and what it
+   asks for in words, as HTML. can is NULL if it asks for nothing. */
+typedef struct {
+  char name[FORGO_AUTH_STORE_MAX_DOMAIN_NAME * 6];
+  char icon[FORGO_AUTH_STORE_MAX_URI * 6];
+  char *can;
+} AppShown;
+
+/* What a scope means if its domain has no description of it */
+static const char *scope_words(const char *scope) {
+  static const char *const WORDS[][2] = {
+      {"openid", "Know that it's you"},
+      {"profile", "See your name and username"},
+      {"email", "See your email address"},
+  };
+  for (size_t i = 0; i < sizeof(WORDS) / sizeof(WORDS[0]); i++)
+    if (strcmp(scope, WORDS[i][0]) == 0)
+      return WORDS[i][1];
+  return "";
+}
+
+static void show_app(const char *client_id, const char *scope, AppShown *a) {
+  const ForgoAuthStoreClient *c = g_store->ops->find_client(g_store, client_id);
+  char domain_id[FORGO_AUTH_STORE_MAX_ID] = "";
+  if (c)
+    snprintf(domain_id, sizeof(domain_id), "%s", c->domain_id);
+  const ForgoAuthStoreDomain *d =
+      domain_id[0] ? g_store->ops->find_domain(g_store, domain_id) : NULL;
+  html_escape(d && d->display_name[0] ? d->display_name : client_id, a->name,
+              sizeof(a->name));
+  html_escape(d ? d->icon_url : "", a->icon, sizeof(a->icon));
+
+  a->can = NULL;
+  size_t each = 6 * (FORGO_AUTH_STORE_MAX_DOMAIN_NAME +
+                     FORGO_AUTH_STORE_MAX_SCOPE_NAME) +
+                128,
+         many = 1, len = 0;
+  for (const char *p = scope; *p; p++)
+    many += *p == ' ';
+  if (!*scope || !(a->can = malloc(many * each + 1)))
+    return;
+  a->can[0] = '\0';
+  for (const char *p = scope; *p;) {
+    char name[FORGO_AUTH_STORE_MAX_SCOPE_NAME];
+    size_t n = strcspn(p, " ");
+    snprintf(name, sizeof(name), "%.*s", (int)n, p);
+    p += n + strspn(p + n, " ");
+    const char *words = "";
+    for (int i = 0; d && i < d->num_scopes; i++)
+      if (strcmp(d->scopes[i].name, name) == 0)
+        words = d->scopes[i].description;
+    if (!*words)
+      words = scope_words(name);
+    char esc_name[sizeof(name) * 6];
+    char esc_words[FORGO_AUTH_STORE_MAX_DOMAIN_NAME * 6];
+    html_escape(name, esc_name, sizeof(esc_name));
+    html_escape(words, esc_words, sizeof(esc_words));
+    len += (size_t)snprintf(
+        a->can + len, each,
+        "<li><forgo-icon name=\"check\"></forgo-icon><span>%s<small>%s"
+        "</small></span></li>",
+        *words ? esc_words : esc_name, *words ? esc_name : "");
+  }
+}
+
 static void handle_authorize_get(ForgoHttpCtx *ctx) {
   /* Check for user session -- redirect to login if not authenticated */
   const char *user_id = validate_user_session(ctx);
@@ -1235,17 +1303,22 @@ static void handle_authorize_get(ForgoHttpCtx *ctx) {
   html_escape(f.redirect_uri, esc_redirect, sizeof(esc_redirect));
   html_escape(f.state, esc_state, sizeof(esc_state));
   html_escape(f.nonce, esc_nonce, sizeof(esc_nonce));
+  AppShown app;
+  show_app(f.client_id, aresp.scope, &app);
 
   ForgoTplVar vars[] = {
       {"client_id", esc_client_id},
       {"scope", esc_scope},
-      {"scope_shown", aresp.scope[0] ? esc_scope : "(none)"},
+      {"app", app.name},
+      {"icon", app.icon},
+      {"can", app.can},
       {"redirect_uri", esc_redirect},
       {"state", esc_state},
       {"nonce", esc_nonce},
       {"code_challenge", f.code_challenge},
   };
-  send_page(ctx, 200, asset_authorize_html, vars, 7, NULL);
+  send_page(ctx, 200, asset_authorize_html, vars, 9, NULL);
+  free(app.can);
 }
 
 static void handle_authorize_post(ForgoHttpCtx *ctx) {
@@ -1452,6 +1525,19 @@ static void handle_device_page(ForgoHttpCtx *ctx) {
                      (const char *)asset_device_html);
 }
 
+/* A device's code as somebody typed it: XXXX-XXXX, whatever the case, and with
+   or without the dash. */
+static void read_user_code(const char *typed, char out[16]) {
+  char plain[9];
+  size_t n = 0;
+  for (const char *p = typed ? typed : ""; *p && n < sizeof(plain); p++)
+    if (isalnum((unsigned char)*p))
+      plain[n++] = (char)toupper((unsigned char)*p);
+  out[0] = '\0';
+  if (n == 8)
+    snprintf(out, 16, "%.4s-%.4s", plain, plain + 4);
+}
+
 /* First the code, then a page that says what is asking and for what, then the
    answer (RFC 8628 section 5.4). */
 static void handle_device_approve(ForgoHttpCtx *ctx) {
@@ -1460,8 +1546,7 @@ static void handle_device_approve(ForgoHttpCtx *ctx) {
     return;
 
   char user_code[16];
-  const char *v = forgo_http_body(ctx, "user_code");
-  snprintf(user_code, sizeof(user_code), "%s", v ? v : "");
+  read_user_code(forgo_http_body(ctx, "user_code"), user_code);
   const char *answer = forgo_http_body(ctx, "answer");
   const char *shown = forgo_http_body(ctx, "scope");
 
@@ -1485,13 +1570,15 @@ static void handle_device_approve(ForgoHttpCtx *ctx) {
     html_escape(client_id, esc_client, sizeof(esc_client));
     html_escape(scope, esc_scope, sizeof(esc_scope));
     html_escape(user_code, esc_code, sizeof(esc_code));
+    AppShown app;
+    show_app(client_id, scope, &app);
     ForgoTplVar vars[] = {
-        {"client_id", esc_client},
-        {"scope", esc_scope},
-        {"scope_shown", scope[0] ? esc_scope : "(none)"},
-        {"user_code", esc_code},
+        {"client_id", esc_client}, {"scope", esc_scope},
+        {"app", app.name},         {"icon", app.icon},
+        {"can", app.can},          {"user_code", esc_code},
     };
-    send_page(ctx, 200, asset_device_confirm_html, vars, 4, NULL);
+    send_page(ctx, 200, asset_device_confirm_html, vars, 6, NULL);
+    free(app.can);
     return;
   }
 
@@ -1676,7 +1763,7 @@ static void handle_admin_events(ForgoHttpCtx *ctx) {
 
 static void handle_admin_page(ForgoHttpCtx *ctx) {
   if (has_admin_session(ctx)) {
-    if (serve_static_asset(ctx, "/admin/") != 0)
+    if (serve_static_asset(ctx, "/admin/", 0) != 0)
       forgo_http_respond(ctx, 200, "text/html; charset=utf-8",
                          (const char *)asset_admin_html);
   } else {
@@ -1688,7 +1775,7 @@ static void handle_admin_page(ForgoHttpCtx *ctx) {
       ForgoTplVar vars[] = {{"username", esc_uname}};
       send_page(ctx, 403, asset_admin_403_html, vars, 1, NULL);
     } else {
-      if (serve_static_asset(ctx, "/admin/login") != 0)
+      if (serve_static_asset(ctx, "/admin/login", 0) != 0)
         forgo_http_respond(ctx, 200, "text/html; charset=utf-8",
                            (const char *)asset_login_html);
     }
@@ -1964,6 +2051,26 @@ static int create_user_session_ttl(const char *user_id, const char *auth_method,
 /*  User Login Handler                                                       */
 /* ========================================================================= */
 
+/* The first page of a login. If an application sent them, it says which. */
+static void login_page(ForgoHttpCtx *ctx, const char *return_to,
+                       const char *error) {
+  static const char AUTHORIZE[] = "/oauth/authorize?";
+  AppShown app = {0};
+  if (strncmp(return_to, AUTHORIZE, sizeof(AUTHORIZE) - 1) == 0) {
+    ForgoHttpCtx from = {.query = return_to + sizeof(AUTHORIZE) - 1};
+    const char *client_id = forgo_http_query(&from, "client_id");
+    if (client_id && g_store->ops->find_client(g_store, client_id))
+      show_app(client_id, "", &app);
+  }
+  char esc_return_to[RETURN_TO_MAX * 6];
+  html_escape(return_to, esc_return_to, sizeof(esc_return_to));
+  ForgoTplVar vars[] = {{"return_to", esc_return_to},
+                        {"error", error},
+                        {"app", app.name},
+                        {"icon", app.icon}};
+  send_page(ctx, 200, asset_user_login_html, vars, 4, NULL);
+}
+
 static void handle_login_get(ForgoHttpCtx *ctx) {
   char return_to[RETURN_TO_MAX], hint[128];
   const char *v;
@@ -1996,24 +2103,18 @@ static void handle_login_get(ForgoHttpCtx *ctx) {
     }
   }
 
-  char esc_return_to[RETURN_TO_MAX * 6];
-  html_escape(return_to, esc_return_to, sizeof(esc_return_to));
-  ForgoTplVar vars[] = {{"return_to", esc_return_to}, {"error", NULL}};
-  send_page(ctx, 200, asset_user_login_html, vars, 2, NULL);
+  login_page(ctx, return_to, NULL);
 }
+
+/* What is wrong with a form, over it */
+#define ALERT(text) "<forgo-alert intent=\"danger\" live>" text "</forgo-alert>"
 
 /* Render step-2 error page (back to username entry) */
 static void login_error(ForgoHttpCtx *ctx, const char *return_to,
                         const char *msg) {
   char err[512];
-  snprintf(err, sizeof(err),
-           "<p class=\"text-center\" style=\"color:#c00;margin-top:16px\">"
-           "%s</p>",
-           msg);
-  char esc_return_to[RETURN_TO_MAX * 6];
-  html_escape(return_to, esc_return_to, sizeof(esc_return_to));
-  ForgoTplVar vars[] = {{"return_to", esc_return_to}, {"error", err}};
-  send_page(ctx, 200, asset_user_login_html, vars, 2, NULL);
+  snprintf(err, sizeof(err), ALERT("%s"), msg);
+  login_page(ctx, return_to, err);
 }
 
 /* Send an email OTP and show the code entry form, or for the script of the
@@ -2595,7 +2696,7 @@ static void handle_totp_setup_post(ForgoHttpCtx *ctx) {
   for (int i = 0; i < FORGO_AUTH_VAULT_CODES; i++) {
     cpos += snprintf(codes_buf + cpos, sizeof(codes_buf) - (size_t)cpos, "%s%s",
                      recovery_codes[i],
-                     (i < FORGO_AUTH_VAULT_CODES - 1) ? "<br>" : "");
+                     (i < FORGO_AUTH_VAULT_CODES - 1) ? "\n" : "");
   }
   forgo_crypto_wipe(recovery_codes, sizeof(recovery_codes));
 
@@ -2649,18 +2750,14 @@ static void handle_register_post(ForgoHttpCtx *ctx) {
   }
 
   if (!username[0] || !display_name[0] || !email[0]) {
-    ForgoTplVar vars[] = {
-        {"error", "<p class=\"text-center\" style=\"color:#c00;margin-top:"
-                  "16px\">All fields are required.</p>"}};
+    ForgoTplVar vars[] = {{"error", ALERT("All fields are required.")}};
     send_page(ctx, 200, asset_register_html, vars, 1, NULL);
     return;
   }
 
   if (!name_fits || !forgo_auth_util_is_plain_text(display_name) ||
       !forgo_auth_util_is_email(email)) {
-    ForgoTplVar vars[] = {
-        {"error", "<p class=\"text-center\" style=\"color:#c00;margin-top:"
-                  "16px\">Invalid name or email address.</p>"}};
+    ForgoTplVar vars[] = {{"error", ALERT("Invalid name or email address.")}};
     send_page(ctx, 200, asset_register_html, vars, 1, NULL);
     return;
   }
@@ -2670,9 +2767,7 @@ static void handle_register_post(ForgoHttpCtx *ctx) {
   forgo_auth_admin_check_username(&g_admin, username, avail_json,
                                   sizeof(avail_json));
   if (!strstr(avail_json, "\"available\"")) {
-    ForgoTplVar vars[] = {
-        {"error", "<p class=\"text-center\" style=\"color:#c00;margin-top:"
-                  "16px\">Username is not available.</p>"}};
+    ForgoTplVar vars[] = {{"error", ALERT("Username is not available.")}};
     send_page(ctx, 200, asset_register_html, vars, 1, NULL);
     return;
   }
@@ -2697,9 +2792,7 @@ static void handle_register_post(ForgoHttpCtx *ctx) {
 
   /* Encrypt the address, and hash it to find duplicates */
   if (forgo_auth_vault_set_email(&g_vault, u, email) != 0) {
-    ForgoTplVar vars[] = {
-        {"error", "<p class=\"text-center\" style=\"color:#c00;margin-top:"
-                  "16px\">Invalid email address.</p>"}};
+    ForgoTplVar vars[] = {{"error", ALERT("Invalid email address.")}};
     send_page(ctx, 200, asset_register_html, vars, 1, NULL);
     return;
   }
@@ -2765,18 +2858,15 @@ static void handle_invite_get(ForgoHttpCtx *ctx) {
   const char *reserved = inv->reserved_username;
   const char *readonly = reserved[0] ? "readonly" : "";
   const char *label = reserved[0] ? "Your Username" : "Choose a Username";
-  const char *extra_style =
-      reserved[0] ? ";color:var(--fg-3);cursor:not-allowed" : "";
 
   ForgoTplVar inv_vars[] = {
       {"code", code},
       {"username_label", label},
       {"username", reserved[0] ? reserved : ""},
       {"readonly", readonly[0] ? readonly : NULL},
-      {"extra_style", extra_style[0] ? extra_style : NULL},
       {"error", NULL},
   };
-  send_page(ctx, 200, asset_invite_html, inv_vars, 6, NULL);
+  send_page(ctx, 200, asset_invite_html, inv_vars, 5, NULL);
 }
 
 static void http_status_page(ForgoHttpCtx *ctx, int status, const char *title,
@@ -3046,7 +3136,7 @@ static void handle_invite_post(ForgoHttpCtx *ctx) {
   for (int i = 0; i < FORGO_AUTH_VAULT_CODES; i++) {
     cpos2 += snprintf(codes_buf + cpos2, sizeof(codes_buf) - (size_t)cpos2,
                       "%s%s", recovery_codes[i],
-                      (i < FORGO_AUTH_VAULT_CODES - 1) ? "<br>" : "");
+                      (i < FORGO_AUTH_VAULT_CODES - 1) ? "\n" : "");
   }
   forgo_crypto_wipe(recovery_codes, sizeof(recovery_codes));
 
@@ -3899,7 +3989,7 @@ static void handle_account_display_name_post(ForgoHttpCtx *ctx) {
   g_sse_gen_users++;
   sse_buffer_entity(user_id, 0);
 
-  forgo_http_redirect(ctx, "/account");
+  forgo_http_redirect(ctx, "/account?saved=name");
 }
 
 static void handle_account_username_post(ForgoHttpCtx *ctx) {
@@ -3956,7 +4046,7 @@ static void handle_account_username_post(ForgoHttpCtx *ctx) {
   g_sse_gen_users++;
   sse_buffer_entity(user_id, 0);
 
-  forgo_http_redirect(ctx, "/account");
+  forgo_http_redirect(ctx, "/account?saved=username");
 }
 
 static void handle_account_email_change_post(ForgoHttpCtx *ctx) {
@@ -4156,7 +4246,7 @@ static void handle_account_email_confirm_post(ForgoHttpCtx *ctx) {
   g_sse_gen_users++;
   sse_buffer_entity(user_id, 0);
 
-  forgo_http_redirect(ctx, "/account");
+  forgo_http_redirect(ctx, "/account?saved=email");
 }
 
 static void handle_account_get(ForgoHttpCtx *ctx) {
@@ -4172,190 +4262,44 @@ static void handle_account_get(ForgoHttpCtx *ctx) {
     return;
   }
 
+  char name[128 * 6], username[64 * 6], esc_email[256 * 6];
+  char email[256], shown[256] = "";
+  html_escape(user->display_name, name, sizeof(name));
+  html_escape(user->username, username, sizeof(username));
+
+  /* The address with only its first letter and its domain */
+  forgo_auth_vault_get_email(&g_vault, user, email);
+  const char *at = strchr(email, '@');
+  if (at && at > email + 1) {
+    size_t local = (size_t)(at - email);
+    memset(shown, '*', local);
+    shown[0] = email[0];
+    snprintf(shown + local, sizeof(shown) - local, "%s", at);
+  } else if (email[0]) {
+    snprintf(shown, sizeof(shown), "***");
+  }
+  html_escape(shown, esc_email, sizeof(esc_email));
+
+  int left = 0;
+  for (int i = 0; i < FORGO_AUTH_VAULT_CODES; i++)
+    left += !(user->recovery_used_mask & (1 << i));
+  char codes[32];
+  snprintf(codes, sizeof(codes), "%d of %d left", left, FORGO_AUTH_VAULT_CODES);
+
   int has_totp = user->totp_secret_enc_len > 0;
-  int has_recovery = user->recovery_codes_enc_len > 0;
-  int codes_remaining = 0;
-  if (has_recovery) {
-    for (int i = 0; i < FORGO_AUTH_VAULT_CODES; i++) {
-      if (!(user->recovery_used_mask & (1 << i)))
-        codes_remaining++;
-    }
-  }
-
-  /* Build content body for the account template */
-  char content[12288];
-  char *cp = content;
-  size_t crem = sizeof(content);
-  int n;
-
-  /* ── Overview section ── */
-  char esc_acct_username[128], esc_acct_display[256];
-  html_escape(user->username, esc_acct_username, sizeof(esc_acct_username));
-  html_escape(user->display_name, esc_acct_display, sizeof(esc_acct_display));
-
-  /* Decrypt email for display */
-  char acct_email[256];
-  forgo_auth_vault_get_email(&g_vault, user, acct_email);
-  /* Mask email for display */
-  char acct_masked[256] = "";
-  if (acct_email[0]) {
-    const char *at = strchr(acct_email, '@');
-    if (at && at > acct_email + 1) {
-      acct_masked[0] = acct_email[0];
-      for (size_t i = 1; i < (size_t)(at - acct_email); i++)
-        acct_masked[i] = '*';
-      snprintf(acct_masked + (at - acct_email),
-               sizeof(acct_masked) - (size_t)(at - acct_email), "%s", at);
-    } else {
-      snprintf(acct_masked, sizeof(acct_masked), "***");
-    }
-  }
-  char esc_acct_masked[512];
-  html_escape(acct_masked, esc_acct_masked, sizeof(esc_acct_masked));
-
-  /* Banners */
-  char banners[1024] = "";
-  {
-    char *bp = banners;
-    size_t brem = sizeof(banners);
-    if (user->status == FORGO_AUTH_STORE_USER_EMAIL_UNVERIFIED) {
-      int bn =
-          snprintf(bp, brem,
-                   "<div class=\"acct-banner warn\">"
-                   "Your email is not verified. "
-                   "<form method=\"POST\" action=\"/account/email/resend\" "
-                   "style=\"display:inline\">"
-                   "<button type=\"submit\" class=\"link\">Resend verification "
-                   "email</button></form></div>");
-      bp += bn;
-      brem -= (size_t)bn;
-    }
-    if (!has_totp) {
-      snprintf(bp, brem,
-               "<div class=\"acct-banner info\">"
-               "<a href=\"/account/totp/setup\">Set up an authenticator</a> "
-               "for faster, more secure sign-ins.</div>");
-    }
-  }
-
-  n = snprintf(
-      cp, crem,
-      "<section class=\"tab-panel active\" id=\"overview\">"
-      "%s"
-      "<div class=\"acct-grid\">"
-      /* Display Name */
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Display Name</label>"
-      "<form method=\"POST\" action=\"/account/display-name\" "
-      "class=\"form-inline\">"
-      "<forgo-input type=\"text\" name=\"display_name\" value=\"%s\" "
-      "required></forgo-input>"
-      "<button type=\"submit\" class=\"btn-primary btn-sm\">Save</button>"
-      "</form></div>"
-      /* Username */
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Username</label>"
-      "<form method=\"POST\" action=\"/account/username\" "
-      "class=\"form-inline\">"
-      "<span class=\"text-muted\">@</span>"
-      "<forgo-input type=\"text\" name=\"username\" id=\"username-input\" "
-      "value=\"%s\" required pattern=\"[a-z][a-z0-9_]{0,31}\"></forgo-input>"
-      "<button type=\"submit\" id=\"username-submit\" "
-      "class=\"btn-primary btn-sm\">Save</button>"
-      "</form>"
-      "<div id=\"username-status\" class=\"text-xs mt-1\"></div>"
-      "<div id=\"username-warning\" class=\"text-xs mt-1\" "
-      "style=\"color:var(--warn);display:none\">"
-      "Warning: Your current username @%s will become immediately "
-      "available to others.</div>"
-      "</div>"
-      /* Email */
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Email</label>"
-      "<div class=\"acct-email-row\">%s %s</div>"
-      "<form method=\"POST\" action=\"/account/email/change\" "
-      "class=\"form-inline mt-2\">"
-      "<forgo-input type=\"email\" name=\"email\" placeholder=\"New email\" "
-      "required></forgo-input>"
-      "<button type=\"submit\" class=\"btn-primary btn-sm\">"
-      "Change</button>"
-      "</form></div>"
-      "</div>"
-      "</section>",
-      banners, esc_acct_display, esc_acct_username, esc_acct_username,
-      acct_masked[0] ? esc_acct_masked
-                     : "<span class=\"text-muted\">Not set</span>",
-      user->email_verified ? "<span class=\"badge badge-ok\">Verified</span>"
-      : user->has_email ? "<span class=\"badge badge-warn\">Unverified</span>"
-                        : "");
-  cp += n;
-  crem -= (size_t)n;
-
-  /* ── Products / Explore section (SSE-populated) ── */
-  n = snprintf(
-      cp, crem,
-      "<section class=\"tab-panel\" id=\"domains\">"
-      "<h2>Your Products</h2>"
-      "<div class=\"user-products domains-live\">"
-      "<div class=\"empty\">Loading\xe2\x80\xa6</div></div>"
-      "<h2 class=\"mt-8 explore-heading\" style=\"display:none\">Explore</h2>"
-      "<div class=\"explore-domains\"></div>"
-      "</section>");
-  cp += n;
-  crem -= (size_t)n;
-
-  /* ── Security section ── */
-  snprintf(
-      cp, crem,
-      "<section class=\"tab-panel\" id=\"security\">"
-      "<div class=\"acct-grid\">"
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Authenticator</label>"
-      "<div class=\"flex items-center gap-2\">"
-      "<span class=\"badge %s\">%s</span>"
-      "<a href=\"/account/totp/setup\" class=\"text-sm\">%s</a>"
-      "</div></div>"
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Email Verification</label>"
-      "<div class=\"flex items-center gap-2\">"
-      "<span class=\"badge %s\">%s</span>%s"
-      "</div></div>"
-      "<div class=\"acct-field\">"
-      "<label class=\"acct-label\">Recovery Codes</label>"
-      "<span class=\"text-muted text-sm\">%s</span>"
-      "</div>"
-      "</div>"
-      "<div class=\"acct-danger-zone\">"
-      "<label class=\"acct-label\">Danger Zone</label>"
-      "<form method=\"POST\" action=\"/account/delete\">"
-      "<button type=\"submit\" class=\"btn-danger btn-sm\" "
-      "data-action=\"acct-delete\">Delete Account</button></form>"
-      "</div>"
-      "</section>",
-      /* Authenticator: badge class, status text, action text */
-      has_totp ? "badge-ok" : "badge-muted",
-      has_totp ? "Enabled" : "Not configured", has_totp ? "Change" : "Set up",
-      /* Email: badge class, status text, action html */
-      user->email_verified ? "badge-ok"
-      : user->has_email    ? "badge-warn"
-                           : "badge-muted",
-      user->email_verified ? "Verified"
-      : user->has_email    ? "Unverified"
-                           : "Not set",
-      user->has_email && !user->email_verified
-          ? "<form method=\"POST\" action=\"/account/email/resend\" "
-            "style=\"display:inline\"><button type=\"submit\" "
-            "class=\"link text-sm\">Resend</button></form>"
-          : "",
-      /* Recovery */
-      has_recovery ? (codes_remaining > 3
-                          ? "codes available"
-                          : (codes_remaining > 0 ? "running low" : "all used"))
-                   : "Not generated");
-
-  /* Inject content into template */
-  ForgoTplVar acct_vars[] = {{"content", content}};
-  send_page(ctx, 200, asset_account_html, acct_vars, 1, NULL);
+  int has_codes = user->recovery_codes_enc_len > 0;
+  ForgoTplVar vars[] = {
+      {"name", name},
+      {"username", username},
+      {"email", esc_email},
+      {"verified", user->email_verified ? "1" : NULL},
+      {"unverified", user->has_email && !user->email_verified ? "1" : NULL},
+      {"totp", has_totp ? "1" : NULL},
+      {"codes", has_codes ? codes : NULL},
+      {"codes_low", has_codes && left <= 3 ? "1" : NULL},
+  };
+  send_page(ctx, 200, asset_account_html, vars, sizeof(vars) / sizeof(vars[0]),
+            NULL);
 }
 
 /* ── Join domain (self-service role assignment) ── */
@@ -4661,12 +4605,6 @@ static void handle_root(ForgoHttpCtx *ctx) {
     forgo_http_redirect(ctx, "/login");
 }
 
-static void handle_components_showcase(ForgoHttpCtx *ctx) {
-  if (serve_static_asset(ctx, "/components") != 0)
-    forgo_http_respond(ctx, 200, "text/html; charset=utf-8",
-                       (const char *)asset_components_showcase_html);
-}
-
 /* Dev hot reload: return newest mtime across web assets directory */
 static time_t g_newest_asset;
 
@@ -4695,7 +4633,7 @@ static void handle_static(ForgoHttpCtx *ctx) {
   char url_path[1024];
   snprintf(url_path, sizeof(url_path), "/static/%s",
            forgo_http_param(ctx, "file"));
-  if (serve_static_asset(ctx, url_path) != 0)
+  if (serve_static_asset(ctx, url_path, 0) != 0)
     forgo_http_respond(ctx, 404, "text/plain", "Not Found");
 }
 
@@ -4711,9 +4649,22 @@ static void handle_not_found(ForgoHttpCtx *ctx) {
   /* Nested static files (e.g. /static/components/base.js) — try dev then embedded */
   if (strncmp(ctx->path, "/static/", 8) == 0 &&
       strcmp(ctx->method, "GET") == 0) {
-    if (g_dev_assets_path && !strstr(ctx->path, "..")) {
+    /* /static/~VERSION/x.js, as the pages ask for it. Another version is that
+       of a page from before an update: it gets what there is now. */
+    const char *path = ctx->path, *file = path + 8;
+    char plain[1024];
+    int lasting = 0;
+    if (*file == '~' && strchr(file, '/')) {
+      file = strchr(file, '/') + 1;
+      snprintf(plain, sizeof(plain), "/static/%s", file);
+      lasting = strncmp(path, "/static/~" WEB_VERSION "/",
+                        sizeof("/static/~" WEB_VERSION "/") - 1) == 0;
+      path = plain;
+      file = plain + 8;
+    }
+    if (g_dev_assets_path && !strstr(path, "..")) {
       /* In dev mode, serve directly from disk */
-      const char *rel = ctx->path + 8; /* skip "/static/" */
+      const char *rel = file;
       char fpath[1024];
       snprintf(fpath, sizeof(fpath), "%s/%s", g_dev_assets_path, rel);
       int fd = open(fpath, O_RDONLY);
@@ -4739,7 +4690,7 @@ static void handle_not_found(ForgoHttpCtx *ctx) {
         }
       }
     }
-    if (serve_static_asset(ctx, ctx->path) == 0)
+    if (serve_static_asset(ctx, path, lasting) == 0)
       return;
   }
   /* Admin SPA catch-all */
@@ -6345,13 +6296,8 @@ int main(int argc, char **argv) {
     /* CSP policy notes:
      *   script-src 'self'  — No inline scripts, no eval. All JS via external
      *                        modules. This is the critical XSS defense.
-     *   style-src 'self' 'unsafe-inline' — External stylesheets + inline style
-     *                        attributes (style="..."). Inline style attributes
-     *                        are NOT an XSS vector (they cannot execute code).
-     *                        The CSP spec (W3C Level 3, §8.3) distinguishes
-     *                        style injection from script injection for this
-     *                        reason. Needed because HTML templates use inline
-     *                        styles for layout (flex, width, margin-top, etc.).
+     *   style-src 'self'   — No inline styles either: an injected one can hide or
+     *                        cover things, and read what is typed.
      *   img-src data: https: — Icons in stylesheets, and those of domains.
      *   No form-action: browsers apply it to the redirect after a consent.
      *   See: https://www.w3.org/TR/CSP3/#directive-style-src */
@@ -6360,7 +6306,7 @@ int main(int argc, char **argv) {
              "X-Content-Type-Options: nosniff\r\n"
              "X-Frame-Options: DENY\r\n"
              "Content-Security-Policy: default-src 'self'; script-src 'self'; "
-             "style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; "
+             "style-src 'self'; img-src 'self' data: https:; "
              "base-uri 'none'; frame-ancestors 'none'\r\n"
              "%s%s",
              hsts, admin_cors);
@@ -6369,13 +6315,17 @@ int main(int argc, char **argv) {
              "Cache-Control: no-cache\r\n"
              "X-Content-Type-Options: nosniff\r\n%s",
              hsts);
+    snprintf(g_lasting_headers, sizeof(g_lasting_headers),
+             "Cache-Control: public, max-age=31536000, immutable\r\n"
+             "X-Content-Type-Options: nosniff\r\n%s",
+             hsts);
 
     snprintf(g_public_headers, sizeof(g_public_headers),
              "Cache-Control: no-store\r\n"
              "X-Content-Type-Options: nosniff\r\n"
              "X-Frame-Options: DENY\r\n"
              "Content-Security-Policy: default-src 'self'; script-src 'self'; "
-             "style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; "
+             "style-src 'self'; img-src 'self' data: https:; "
              "base-uri 'none'; frame-ancestors 'none'\r\n"
              "%s"
              "Access-Control-Allow-Origin: *\r\n"
@@ -6488,9 +6438,6 @@ int main(int argc, char **argv) {
   forgo_http_route(&g_router, FORGO_HTTP_POST, "/invite/:code",
                    handle_invite_post);
 
-  /* Component showcase (public, dev tool) */
-  forgo_http_route(&g_router, FORGO_HTTP_GET, "/components",
-                   handle_components_showcase);
 
   /* Static assets */
   forgo_http_route(&g_router, FORGO_HTTP_GET, "/static/:file", handle_static);

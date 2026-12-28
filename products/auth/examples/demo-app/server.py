@@ -202,7 +202,8 @@ class Handler(BaseHTTPRequestHandler):
         if not code or not verifier:
             self._html(400, RESULT_PAGE.format(
                 status_class="err",
-                status_msg="Missing code or invalid state.",
+                status_msg="This app doesn't know this sign-in: the page was "
+                           "reloaded, or the app restarted since it began.",
                 token_block="",
             ))
             return

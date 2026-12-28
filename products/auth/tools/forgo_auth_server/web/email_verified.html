@@ -1,14 +1,16 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-{{> partials/meta.html}}
-<title>Email Verified</title>
+<title>Email Verified &middot; forgo</title>
+{{> partials/head.html}}
 </head>
 <body>
-<div class="narrow text-center">
+<main class="page">
+<header>
 <h1>Email Verified</h1>
 <p>Your email has been verified successfully.</p>
-<p class="mt-6"><a href="{{next_link}}" class="btn btn-primary no-underline">{{next_text}}</a></p>
-</div>
+</header>
+<forgo-button href="{{next_link}}" variant="solid" intent="accent" full-width>{{next_text}}</forgo-button>
+</main>
 </body>
 </html>

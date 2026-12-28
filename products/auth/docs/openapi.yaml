@@ -2673,9 +2673,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [usernames]
+              required: [items]
               properties:
-                usernames:
+                items:
                   type: array
                   items:
                     type: object
@@ -2821,9 +2821,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [usernames]
+              required: [items]
               properties:
-                usernames:
+                items:
                   type: array
                   items:
                     type: object

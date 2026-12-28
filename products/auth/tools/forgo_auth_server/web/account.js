@@ -1,203 +1,95 @@
-/* account.js — account page logic */
+/* account.js — what the account page does by itself */
+import '/static/shell.js';
+import { ForgoConfirm } from '/static/ui/src/components/modal/modal.js';
+import { ForgoToast } from '/static/ui/src/components/toast/toast.js';
 
-var validTabs = ['overview', 'domains', 'security'];
-function switchTab(name, push) {
-  if (push === undefined) push = true;
-  document.querySelectorAll('.nav-item').forEach(function(el) {
-    el.classList.toggle('active', el.dataset.tab === name);
-  });
-  document.querySelectorAll('.tab-panel').forEach(function(el) {
-    el.classList.toggle('active', el.id === name);
-  });
-  if (push) {
-    history.pushState({tab: name}, '', name === 'overview' ? '/account' : '/account/' + name);
-  }
+const $ = (id) => document.getElementById(id);
+
+/* Say what was saved, once: not again when the page is reloaded */
+const SAVED = { name: 'Display name changed', username: 'Username changed', email: 'Email address changed' };
+const saved = SAVED[new URLSearchParams(location.search).get('saved')];
+if (saved) {
+  ForgoToast.ok(saved);
+  history.replaceState(null, '', '/account');
 }
-function initRouter() {
-  /* Migrate old hash bookmarks */
-  if (location.hash && location.pathname.replace(/\/$/, '') === '/account') {
-    var h = location.hash.replace('#', '');
-    if (validTabs.indexOf(h) !== -1) {
-      history.replaceState(null, '', h === 'overview' ? '/account' : '/account/' + h);
-    }
-  }
-  var segment = location.pathname.replace(/^\/account\/?/, '').split('/')[0] || 'overview';
-  var tab = validTabs.indexOf(segment) !== -1 ? segment : 'overview';
-  history.replaceState({tab: tab}, '', tab === 'overview' ? '/account' : '/account/' + tab);
-  switchTab(tab, false);
+
+/* /account/security and /account/domains are addresses of old */
+const part = $(location.pathname.split('/')[2] || '');
+if (part) part.scrollIntoView();
+
+const username = $('username');
+const current = username.getAttribute('value');
+forgoNameCheck(username, $('username-field'), $('username-save'), (name) => !name || name === current);
+
+$('delete-account').addEventListener('click', async () => {
+  const sure = await ForgoConfirm.show(
+    'Your profile and your access to every app go at once. This can\u2019t be undone.',
+    { title: `Delete @${current}?`, intent: 'danger', confirmText: 'Delete account' });
+  if (sure) $('delete-form').submit();
+});
+
+fetch('/admin/me').then((r) => r.json()).then((me) => {
+  if (!me.is_admin) return;
+  const item = el('forgo-menu-item', { icon: 'shield' }, 'Go to admin');
+  item.addEventListener('click', () => { location.href = '/admin/'; });
+  document.querySelector('.bar forgo-avatar').after(item);
+}).catch(() => {});
+
+/* ── Apps ─────────────────────────────────────────────────────────── */
+
+function el(name, attrs = {}, ...children) {
+  const e = document.createElement(name);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  e.append(...children);
+  return e;
 }
-window.addEventListener('popstate', function() {
-  var segment = location.pathname.replace(/^\/account\/?/, '').split('/')[0] || 'overview';
-  var tab = validTabs.indexOf(segment) !== -1 ? segment : 'overview';
-  switchTab(tab, false);
-});
-/* CSP-safe nav binding */
-document.querySelectorAll('.nav-item[data-tab]').forEach(function(el) {
-  el.addEventListener('click', function(e) { e.preventDefault(); switchTab(el.dataset.tab); });
-});
-initRouter();
-function renderDomains(domains) {
-  var products = document.querySelector('#domains .user-products');
-  var explore = document.querySelector('#domains .explore-domains');
-  var exploreHeading = document.querySelector('#domains .explore-heading');
-  if (!products) return;
 
-  var myDomains = (domains || []).filter(function(d) { return d.user_has_role; });
-  var exploreDomains = (domains || []).filter(function(d) { return d.discoverable && !d.user_has_role; });
-
-  /* Render Your Products */
-  if (!myDomains.length) {
-    products.innerHTML = '<div class="empty">No products yet.</div>';
-  } else {
-    products.innerHTML = myDomains.map(function(d) {
-      var name = d.display_name || d.domain_id;
-      var links = (d.links || []).map(function(l) {
-        return '<a href="' + esc(l.url) + '" target="_blank" rel="noopener" class="domain-link">' +
-          esc(l.label) + '</a>';
-      }).join('');
-      return '<div class="card domain-card"><strong>' + esc(name) + '</strong>' +
-        (d.description ? '<div class="text-muted text-sm" style="margin-top:4px">' + esc(d.description) + '</div>' : '') +
-        (links ? '<div class="domain-links">' + links + '</div>' : '') +
-        '</div>';
-    }).join('');
+function appCard(app) {
+  const name = app.display_name || app.domain_id;
+  const card = el('forgo-card', {}, el('div', { class: 'app' },
+    el('forgo-avatar', { name, shape: 'square', 'aria-hidden': 'true' }),
+    el('div', {}, el('strong', {}, name), el('p', {}, app.description || ''))));
+  if (app.user_has_role) {
+    for (const link of app.links || [])
+      card.append(el('a', { slot: 'footer', href: link.url, target: '_blank', rel: 'noopener' }, link.label));
+  } else if (app.default_role) {
+    const start = el('forgo-button', { slot: 'footer', size: 'sm' }, 'Get started');
+    start.addEventListener('click', async () => {
+      start.loading = true;
+      try {
+        const r = await fetch(`/account/domains/${encodeURIComponent(app.domain_id)}/join`, { method: 'POST' });
+        if (!(await r.json()).ok) throw new Error();
+        ForgoToast.ok(`${name} is yours to use`);
+        loadApps();
+      } catch {
+        start.loading = false;
+        ForgoToast.err('That didn\u2019t work. Please try again.');
+      }
+    });
+    card.append(start);
   }
-
-  /* Render Explore */
-  if (!explore || !exploreHeading) return;
-  if (!exploreDomains.length) {
-    explore.innerHTML = '';
-    exploreHeading.style.display = 'none';
-  } else {
-    exploreHeading.style.display = '';
-    explore.innerHTML = exploreDomains.map(function(d) {
-      var name = d.display_name || d.domain_id;
-      var btn = d.default_role
-        ? '<button class="btn-primary btn-sm" data-action="join-domain" data-id="' +
-          esc(d.domain_id) + '">Get Started</button>'
-        : '';
-      return '<div class="card domain-card"><div class="domain-card-row">' +
-        '<div><strong>' + esc(name) + '</strong>' +
-        (d.description ? '<div class="text-muted text-sm" style="margin-top:4px">' + esc(d.description) + '</div>' : '') +
-        '</div>' + btn + '</div></div>';
-    }).join('');
-  }
+  return card;
 }
-/* Join domain handler */
-document.addEventListener('click', function(e) {
-  var btn = e.target.closest('[data-action="join-domain"]');
-  if (!btn) return;
-  e.preventDefault();
-  var domainId = btn.dataset.id;
-  btn.disabled = true;
-  btn.textContent = 'Joining\u2026';
-  fetch('/account/domains/' + encodeURIComponent(domainId) + '/join', {
-    method: 'POST',
-    credentials: 'same-origin'
-  }).then(function(r) { return r.json(); }).then(function(d) {
-    if (!d.ok) {
-      btn.disabled = false;
-      btn.textContent = 'Get Started';
-    }
-    /* SSE will push updated domains list automatically */
-  }).catch(function() {
-    btn.disabled = false;
-    btn.textContent = 'Get Started';
-  });
+
+function showApps(apps) {
+  const mine = apps.filter((a) => a.user_has_role);
+  const more = apps.filter((a) => a.discoverable && !a.user_has_role);
+  $('my-apps').removeAttribute('aria-busy');
+  $('my-apps').replaceChildren(...(mine.length ? mine.map(appCard)
+    : [el('forgo-empty', { heading: 'No apps yet', size: 'sm' }, 'The ones you use show up here.')]));
+  $('more-apps').replaceChildren(...more.map(appCard));
+  $('more').hidden = !more.length;
+}
+
+/* The list doesn't need the stream: there may be too many already */
+function loadApps() {
+  return fetch('/account/domains.json').then((r) => r.json()).then((d) => showApps(d.domains || []))
+    .catch(() => showApps([]));
+}
+loadApps();
+
+const events = new EventSource('/account/events');
+events.addEventListener('domains', (e) => showApps(JSON.parse(e.data).domains || []));
+events.addEventListener('kick', (e) => {
+  location.href = '/kicked?reason=' + encodeURIComponent(JSON.parse(e.data).reason || '');
 });
-/* Delete account confirmation */
-document.addEventListener('click', function(e) {
-  var btn = e.target.closest('[data-action="acct-delete"]');
-  if (!btn) return;
-  e.preventDefault();
-  ForgoConfirm.show('Permanently delete your account? This cannot be undone.', {
-    title: 'Delete Account', danger: true
-  }).then(function(ok) { if (ok) btn.form.submit(); });
-});
-/* Mode toggle + theme toggle */
-(async function() {
-  var el = document.getElementById('mode-toggle');
-  function appendThemeBtn() {
-    if (!el) return;
-    var btn = document.createElement('button');
-    btn.id = 'theme-toggle-btn';
-    btn.className = 'btn-ghost btn-sm';
-    btn.setAttribute('aria-label', 'Toggle theme');
-    btn.addEventListener('click', forgoTheme.toggle);
-    el.appendChild(document.createTextNode(' '));
-    el.appendChild(btn);
-    forgoTheme.apply();
-  }
-  try {
-    var r = await fetch('/admin/me', {credentials: 'same-origin'});
-    var d = await r.json();
-    if (d.is_admin && d.is_user) {
-      el.innerHTML = '<span class="badge badge-user">User Mode</span> ' +
-        '<a href="/admin/" class="btn-ghost btn-sm no-underline">Switch to Admin</a>';
-    } else if (d.is_user) {
-      el.innerHTML = '<span class="badge badge-user">User Mode</span>';
-    }
-    appendThemeBtn();
-  } catch(e) {
-    appendThemeBtn();
-  }
-})();
-/* SSE live updates */
-(function() {
-  /* The list doesn't need the stream: there may be too many already */
-  fetch('/account/domains.json', {credentials: 'same-origin'})
-    .then(function(r) { if (r.ok) return r.json(); })
-    .then(function(d) { if (d) renderDomains(d.domains || []); })
-    .catch(function() {});
-  var src = new EventSource('/account/events');
-  src.addEventListener('domains', function(e) {
-    try {
-      var d = JSON.parse(e.data);
-      renderDomains(d.domains || []);
-    } catch(e) {}
-  });
-  src.addEventListener('kick', function(e) {
-    try {
-      var d = JSON.parse(e.data);
-      window.location = '/kicked?reason=' + encodeURIComponent(d.reason);
-    } catch(err) {
-      window.location = '/kicked';
-    }
-  });
-})();
-/* Username availability check */
-(function() {
-  var input = document.getElementById('username-input');
-  var statusEl = document.getElementById('username-status');
-  var warningEl = document.getElementById('username-warning');
-  var submitBtn = document.getElementById('username-submit');
-  if (!input) return;
-  var current = input.getAttribute('value') || '';
-  var timer = null;
-  input.addEventListener('input', function() {
-    clearTimeout(timer);
-    var val = input.value.trim();
-    if (!val || val === current) {
-      statusEl.textContent = '';
-      warningEl.style.display = 'none';
-      submitBtn.disabled = false;
-      return;
-    }
-    warningEl.style.display = '';
-    timer = setTimeout(function() {
-      fetch('/username/check?q=' + encodeURIComponent(val), {credentials:'same-origin'})
-        .then(function(r) { return r.json(); })
-        .then(function(d) {
-          if (input.value.trim() !== val) return;
-          if (d.status === 'available') {
-            statusEl.innerHTML = '<span style="color:var(--ok)">Available</span>';
-            submitBtn.disabled = false;
-          } else {
-            statusEl.innerHTML = '<span style="color:var(--forgo-color-danger)">' +
-              esc(d.reason || 'Unavailable') + '</span>';
-            submitBtn.disabled = true;
-          }
-        })
-        .catch(function() { statusEl.textContent = ''; });
-    }, 300);
-  });
-})();

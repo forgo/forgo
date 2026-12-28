@@ -112,12 +112,12 @@ def enroll(sid):
     """Set up TOTP: the secret, and the recovery codes. The code of the current
     step can still log in."""
     _, page, _, _ = request("GET", "/account/totp/setup", cookie=sid)
-    raw = base64.b32decode(re.search(r"<code>([A-Z2-7]{32})</code>", page)[1])
+    raw = base64.b32decode(re.search(r"<code[^>]*>([A-Z2-7]{32})</code>", page)[1])
     status, page, _, _ = request("POST", "/account/totp/setup",
                                  {"totp_code": totp(raw, fresh_step() - 1)}, sid)
-    codes = re.search(r"[2-9A-Z]{6,}(?:<br>[2-9A-Z]{6,})+", page)
+    codes = re.search(r"[2-9A-Z]{6,}(?:\n[2-9A-Z]{6,})+", page)
     assert status == 200 and codes, page[-800:]
-    return raw, codes[0].split("<br>")
+    return raw, codes[0].split("\n")
 
 
 
