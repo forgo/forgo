@@ -1,6 +1,6 @@
 <p align="center">
   <strong>forgo-auth</strong><br>
-  <sub>A complete OAuth 2.0 + user identity server in C. One static binary. ~3 MB.</sub>
+  <sub>A complete OAuth 2.0 + user identity server in C. One static binary. ~4 MB.</sub>
 </p>
 
 <p align="center">
@@ -21,7 +21,7 @@ Most auth servers ship as multi-hundred-megabyte Java/.NET/Go services that requ
 
 | | forgo-auth | Typical auth server |
 |---|---|---|
-| Binary size | **~3 MB** (static, `FROM scratch`) | 50–500 MB |
+| Binary size | **~4 MB** (static, `FROM scratch`) | 50–500 MB |
 | Runtime memory | **16 MB** per worker | 512 MB – 2 GB |
 | Dependencies | **libsodium**, linked in | OpenSSL, runtime, ORM, ... |
 | Startup time | **< 10 ms** | 5–30 s |
@@ -61,7 +61,7 @@ make docker
 docker run -p 127.0.0.1:8080:8080 -e FORGO_AUTH_ADMIN_TOKEN="$(head -c 32 /dev/urandom | base64)" forgo-auth-server
 ```
 
-The image is built `FROM scratch` — just the server + CLI, nothing else (~3 MB). It runs as an unprivileged user.
+The image is built `FROM scratch` — just the server + CLI, nothing else (~4 MB). It runs as an unprivileged user.
 
 ### Bootstrap a full demo
 
@@ -203,7 +203,7 @@ products/auth/
 │   ├── demo-app/              # Python demo client (auth code + PKCE)
 │   └── reverse-proxy/         # nginx + Caddy TLS termination configs
 ├── deploy/
-│   ├── docker/                # Multi-stage Dockerfile (Alpine → scratch, ~3 MB)
+│   ├── docker/                # Multi-stage Dockerfile (Alpine → scratch, ~4 MB)
 │   ├── k8s/                   # Raw Kubernetes manifests
 │   ├── helm/forgo/            # Official Helm chart
 │   └── terraform/
@@ -380,7 +380,7 @@ make test-horizontal-postgres     # 2-replica with PostgreSQL
 
 | Command | Image | Size |
 |---------|---------|------------|
-| `make docker` | `forgo-auth-server`: memory, SQLite | ~3 MB |
+| `make docker` | `forgo-auth-server`: memory, SQLite | ~4 MB |
 | `make docker-postgres` | `forgo-auth-server:postgres`: also PostgreSQL | ~11 MB |
 
 ```bash

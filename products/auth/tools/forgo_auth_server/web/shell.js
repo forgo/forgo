@@ -9,6 +9,7 @@ import '/static/ui/src/components/layout/layout.js';
 import '/static/ui/src/components/menu/menu.js';
 import '/static/ui/src/components/menu/menu-item.js';
 import '/static/ui/src/components/nav/nav.js';
+import '/static/ui/src/components/nav/nav-group.js';
 import '/static/ui/src/components/skeleton/skeleton.js';
 
 const menu = document.getElementById('menu');

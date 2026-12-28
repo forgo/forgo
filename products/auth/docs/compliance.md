@@ -165,7 +165,7 @@ Reference: ISO/IEC 27001:2022 Annex A
 | A.14.1.1 | Security requirements analysis | Implements OAuth 2.0 (RFC 6749), PKCE (RFC 7636), Device Authorization (RFC 8628), Token Revocation (RFC 7009), Token Introspection (RFC 7662), Discovery (RFC 8414), EdDSA JWTs (RFC 8037). | Verifying that the implemented standards meet organizational requirements. |
 | A.14.1.2 | Securing application services on public networks | Security headers (CSP, X-Frame-Options, X-Content-Type-Options, Cache-Control). HSTS support. CORS restrictions. No TLS termination (defers to infrastructure). | TLS configuration, certificate management, DDoS protection. |
 | A.14.1.3 | Protecting application services transactions | PKCE S256 prevents authorization code interception. Authorization codes are random, kept in the store and used once. Constant-time secret comparison prevents timing attacks. Each TOTP code works once. | Verifying token signatures in resource servers. |
-| A.14.2.1 | Secure development environment | Docker image built `FROM scratch` (no shell, no OS, no package manager). Static binary. Minimal attack surface (~3 MB image). | Secure CI/CD pipeline. Code review process. |
+| A.14.2.1 | Secure development environment | Docker image built `FROM scratch` (no shell, no OS, no package manager). Static binary. Minimal attack surface (~4 MB image). | Secure CI/CD pipeline. Code review process. |
 | A.14.2.5 | Secure system engineering principles | Single-purpose binary (one thing well). Pluggable storage via vtable abstraction. HTTP-agnostic OAuth library (transport separated from logic). Pre-fork worker model (process isolation). | Infrastructure security (OS hardening, container runtime). |
 
 ## Responsibility Matrix Summary

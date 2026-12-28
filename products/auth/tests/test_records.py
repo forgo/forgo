@@ -158,16 +158,31 @@ def test_types(server):
 
 def test_pages(server):
     c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
-    c.request("GET", "/static/utils.js")
+    c.request("GET", "/static/shell.js")
     r = c.getresponse()
     tag, body = r.getheader("ETag"), r.read()
     c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
-    c.request("GET", "/static/utils.js", headers={"If-None-Match": tag})
+    c.request("GET", "/static/shell.js", headers={"If-None-Match": tag})
     r = c.getresponse()
     check("Browsers keep scripts", tag and body and r.status == 304 and not r.read() and
           "no-store" not in r.getheader("Cache-Control"), (tag, r.status))
+    asked = set(re.findall(r'(?:src|href)="(/static/[^"]+)"', request("GET", "/login")[1]))
+    c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+    kept = []
+    for path in sorted(asked):
+        c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+        c.request("GET", path)
+        r = c.getresponse()
+        kept.append(r.status == 200 and "immutable" in r.getheader("Cache-Control"))
+    check("... and don't ask again for those of a page", len(kept) > 5 and all(kept), kept)
+    old = min(asked).replace("/~", "/~0")
+    c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+    c.request("GET", old)
+    r = c.getresponse()
+    check("... but do for another version's", r.status == 200 and
+          "immutable" not in r.getheader("Cache-Control"), (old, r.status))
     proxied = {"X-Forwarded-For": "203.0.113.7"}
-    got = {request("GET", "/static/utils.js", headers=proxied)[0] for _ in range(150)}
+    got = {request("GET", "/static/shell.js", headers=proxied)[0] for _ in range(150)}
     check("... which don't count as requests", got == {200} and
           request("GET", "/login", headers=proxied)[0] == 200, got)
     evil = 'usr_" data-action=del-domain'

@@ -418,7 +418,7 @@ docker build -f deploy/docker/Dockerfile -t forgo-auth-server .
 docker run -p 127.0.0.1:8080:8080 forgo-auth-server
 ```
 
-The image is `FROM scratch`, with a static binary: about 3 MB. It listens on `FORGO_AUTH_PORT`. The memory store is the default, so for anything that is to last see the [README](../README.md#docker).
+The image is `FROM scratch`, with a static binary: about 4 MB. It listens on `FORGO_AUTH_PORT`. The memory store is the default, so for anything that is to last see the [README](../README.md#docker).
 
 ## Kubernetes
 

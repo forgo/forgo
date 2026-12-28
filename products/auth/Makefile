@@ -212,55 +212,21 @@ $(UI_FETCHED): scripts/fetch-forgo-ui.sh
 ui-modules: $(UI_FETCHED)
 	scripts/ui-modules.py $(UI)
 
-# Vendored forgo-ui library (pinned via scripts/sync-forgo-ui.sh). Each .js
-# is embedded at a URL that mirrors its on-disk path under web/, so the
-# library's relative-import graph resolves unchanged once served.
-VENDOR_UI      := $(WEB_DIR)/vendor/forgo-ui
-VENDOR_UI_JS   := $(wildcard $(VENDOR_UI)/src/*.js $(VENDOR_UI)/src/*/*.js $(VENDOR_UI)/src/*/*/*.js)
-VENDOR_UI_ARGS := $(foreach f,$(VENDOR_UI_JS),$(f):/static/$(patsubst $(WEB_DIR)/%,%,$(f)))
-
 WEB_FILES := $(wildcard $(WEB_DIR)/*.html $(WEB_DIR)/*.css $(WEB_DIR)/*.js) \
               $(wildcard $(WEB_DIR)/shared/*.js) \
-              $(wildcard $(WEB_DIR)/pages/admin/*.js $(WEB_DIR)/pages/admin/*/*.js) \
-              $(VENDOR_UI_JS) \
-              $(VENDOR_UI)/theme/forgo-theme.css
+              $(wildcard $(WEB_DIR)/admin/*.js)
 WEB_GEN   := $(BUILD)/gen/web_assets.c
 
 $(WEB_GEN): $(EMBED) $(WEB_FILES) $(UI_FETCHED) $(WEB_DIR)/ui-modules.txt $(wildcard $(WEB_DIR)/partials/*.html)
 	@mkdir -p $(BUILD)/gen
 	$(EMBED) \
-		$(WEB_DIR)/style.css:/static/style.css \
 		$(WEB_DIR)/pages.css:/static/pages.css \
 		$(WEB_DIR)/ui.js:/static/ui.js \
 		$(WEB_DIR)/shell.js:/static/shell.js \
 		$(WEB_DIR)/name-check.js:/static/name-check.js \
 		$(UI_ARGS) \
-		$(VENDOR_UI)/theme/forgo-theme.css:/static/theme/forgo-theme.css \
 		$(WEB_DIR)/admin.html:/admin/ \
-		$(WEB_DIR)/admin.js:/static/admin.js \
-		$(WEB_DIR)/pages/admin/state.js:/static/pages/admin/state.js \
-		$(WEB_DIR)/pages/admin/util.js:/static/pages/admin/util.js \
-		$(WEB_DIR)/pages/admin/data-table.js:/static/pages/admin/data-table.js \
-		$(WEB_DIR)/pages/admin/overview.js:/static/pages/admin/overview.js \
-		$(WEB_DIR)/pages/admin/sse.js:/static/pages/admin/sse.js \
-		$(WEB_DIR)/pages/admin/logs.js:/static/pages/admin/logs.js \
-		$(WEB_DIR)/pages/admin/domains/domains.js:/static/pages/admin/domains/domains.js \
-		$(WEB_DIR)/pages/admin/domains/domain-detail.js:/static/pages/admin/domains/domain-detail.js \
-		$(WEB_DIR)/pages/admin/domains/domain-clients.js:/static/pages/admin/domains/domain-clients.js \
-		$(WEB_DIR)/pages/admin/domains/domain-scopes.js:/static/pages/admin/domains/domain-scopes.js \
-		$(WEB_DIR)/pages/admin/domains/domain-roles.js:/static/pages/admin/domains/domain-roles.js \
-		$(WEB_DIR)/pages/admin/domains/domain-links.js:/static/pages/admin/domains/domain-links.js \
-		$(WEB_DIR)/pages/admin/users/users.js:/static/pages/admin/users/users.js \
-		$(WEB_DIR)/pages/admin/users/user-detail.js:/static/pages/admin/users/user-detail.js \
-		$(WEB_DIR)/pages/admin/users/sessions.js:/static/pages/admin/users/sessions.js \
-		$(WEB_DIR)/pages/admin/users/invites.js:/static/pages/admin/users/invites.js \
-		$(WEB_DIR)/pages/admin/users/usernames.js:/static/pages/admin/users/usernames.js \
-		$(WEB_DIR)/components.js:/static/components.js \
-		$(WEB_DIR)/shared/api.js:/static/shared/api.js \
-		$(WEB_DIR)/shared/escape.js:/static/shared/escape.js \
-		$(WEB_DIR)/shared/positioning.js:/static/shared/positioning.js \
-		$(WEB_DIR)/shared/focus-trap.js:/static/shared/focus-trap.js \
-		$(VENDOR_UI_ARGS) \
+		$(foreach f,$(wildcard $(WEB_DIR)/admin/*.js),$(f):/static/admin/$(notdir $(f))) \
 		$(WEB_DIR)/login.html:/admin/login \
 		$(WEB_DIR)/authorize.html:/authorize \
 		$(WEB_DIR)/device.html:/device \
@@ -276,12 +242,8 @@ $(WEB_GEN): $(EMBED) $(WEB_FILES) $(UI_FETCHED) $(WEB_DIR)/ui-modules.txt $(wild
 		$(WEB_DIR)/theme.js:/static/theme.js \
 		$(WEB_DIR)/totp_setup.js:/static/totp_setup.js \
 		$(WEB_DIR)/login_totp.js:/static/login_totp.js \
-		$(WEB_DIR)/utils.js:/static/utils.js \
 		$(WEB_DIR)/account.js:/static/account.js \
 		$(WEB_DIR)/invite.js:/static/invite.js \
-		$(WEB_DIR)/components_showcase.html:/components \
-		$(WEB_DIR)/components_showcase.css:/static/components_showcase.css \
-		$(WEB_DIR)/components_showcase.js:/static/components_showcase.js \
 		$(WEB_DIR)/status.html:/tpl/status \
 		$(WEB_DIR)/login_email.html:/tpl/login_email \
 		$(WEB_DIR)/login_totp.html:/tpl/login_totp \
@@ -524,7 +486,7 @@ lint: $(WEB_GEN)
 		$(LINT_FILES) -- $(LINT_CFLAGS)
 	cppcheck --quiet --error-exitcode=1 --inline-suppr \
 		--enable=warning,performance,portability \
-		--suppress=missingIncludeSystem $(LIB_INCLUDES) \
+		--suppress=missingIncludeSystem -DWEB_VERSION='""' $(LIB_INCLUDES) \
 		-i $(TOOLS_DIR)/embed $(LIBS_DIR) $(TOOLS_DIR)
 
 # -- Bootstrap / Demo ---------------------------------------------------------

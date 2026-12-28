@@ -613,8 +613,6 @@ static const char *dev_asset_filename(const char *url_path) {
     return "invite.html";
   if (strcmp(url_path, "/account") == 0)
     return "account.html";
-  if (strcmp(url_path, "/components") == 0)
-    return "components_showcase.html";
   return NULL;
 }
 
@@ -4521,12 +4519,6 @@ static void handle_root(ForgoHttpCtx *ctx) {
     forgo_http_redirect(ctx, "/login");
 }
 
-static void handle_components_showcase(ForgoHttpCtx *ctx) {
-  if (serve_static_asset(ctx, "/components", 0) != 0)
-    forgo_http_respond(ctx, 200, "text/html; charset=utf-8",
-                       (const char *)asset_components_showcase_html);
-}
-
 /* Dev hot reload: return newest mtime across web assets directory */
 static time_t g_newest_asset;
 
@@ -6365,9 +6357,6 @@ int main(int argc, char **argv) {
   forgo_http_route(&g_router, FORGO_HTTP_POST, "/invite/:code",
                    handle_invite_post);
 
-  /* Component showcase (public, dev tool) */
-  forgo_http_route(&g_router, FORGO_HTTP_GET, "/components",
-                   handle_components_showcase);
 
   /* Static assets */
   forgo_http_route(&g_router, FORGO_HTTP_GET, "/static/:file", handle_static);

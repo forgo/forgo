@@ -4,6 +4,7 @@
 See authserver.py for STORE.
 """
 
+import contextlib
 import hmac
 import http.server
 import json
@@ -70,7 +71,7 @@ def test_slow(_):
 
 def test_rude(server):
     for i in range(60):
-        s = connect(b"GET /static/admin.js HTTP/1.1\r\n\r\n")
+        s = connect(b"GET /static/admin/users.js HTTP/1.1\r\n\r\n")
         s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         if i % 2:
             s.recv(1)
@@ -298,7 +299,11 @@ def mail_server(got):
                 body = line == "DATA"
                 s.sendall(b"354 go on\r\n" if body else b"250 ok\r\n")
 
-    threading.Thread(target=serve, daemon=True).start()
+    def until_it_leaves():
+        with contextlib.suppress(ConnectionError):
+            serve()
+
+    threading.Thread(target=until_it_leaves, daemon=True).start()
     return listener.getsockname()[1]
 
 

@@ -17,7 +17,7 @@
 #
 # It listens on FORGO_AUTH_PORT, 8080 if that isn't set.
 #
-# The image has about 3 MB, or 10 MB with PostgreSQL.
+# The image has about 4 MB, or 12 MB with PostgreSQL.
 # =============================================================================
 
 # -- Build stage --------------------------------------------------------------

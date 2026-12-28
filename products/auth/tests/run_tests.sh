@@ -399,18 +399,18 @@ fi
 
 # -- Static assets -----------------------------------------------------------
 
-HTTP_CODE=$(curl -so /dev/null -w '%{http_code}' "$BASE/static/style.css")
+HTTP_CODE=$(curl -so /dev/null -w '%{http_code}' "$BASE/static/pages.css")
 if [ "$HTTP_CODE" = "200" ]; then
-    pass "GET /static/style.css"
+    pass "GET /static/pages.css"
 else
-    fail "GET /static/style.css" "HTTP $HTTP_CODE"
+    fail "GET /static/pages.css" "HTTP $HTTP_CODE"
 fi
 
-HTTP_CODE=$(curl -so /dev/null -w '%{http_code}' "$BASE/static/admin.js")
+HTTP_CODE=$(curl -so /dev/null -w '%{http_code}' "$BASE/static/admin/main.js")
 if [ "$HTTP_CODE" = "200" ]; then
-    pass "GET /static/admin.js"
+    pass "GET /static/admin/main.js"
 else
-    fail "GET /static/admin.js" "HTTP $HTTP_CODE"
+    fail "GET /static/admin/main.js" "HTTP $HTTP_CODE"
 fi
 
 HTTP_CODE=$(curl -so /dev/null -w '%{http_code}' "$BASE/static/nonexistent.js")
@@ -445,7 +445,7 @@ SESSION_COOKIE=$(echo "$RESP" | grep -i 'Set-Cookie: forgo_admin=' | sed 's/.*fo
 # Access admin dashboard with session cookie
 if [ -n "$SESSION_COOKIE" ]; then
     RESP=$(curl -s -b "forgo_admin=$SESSION_COOKIE" "$BASE/admin/")
-    if echo "$RESP" | grep -q 'admin.js'; then
+    if echo "$RESP" | grep -q 'admin/main.js'; then
         pass "GET /admin/ (with session cookie -> dashboard)"
     else
         fail "GET /admin/ (with session cookie -> dashboard)" "did not get dashboard"

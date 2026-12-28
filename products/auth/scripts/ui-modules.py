@@ -19,7 +19,7 @@ WEB = pathlib.Path(__file__).resolve().parent.parent / "tools/forgo_auth_server/
 def modules(ui, scripts=None):
     ui = pathlib.Path(ui).resolve()
     found = {ui / "theme/default-theme.css", ui / "theme/tokens.css"}
-    scripts = scripts or [p for p in WEB.rglob("*.js") if "vendor" not in p.parts]
+    scripts = scripts or WEB.rglob("*.js")
     queue = [ui / m for p in scripts
              for m in re.findall(r"['\"]/static/ui/([^'\"]+\.js)['\"]", p.read_text())]
     while queue:

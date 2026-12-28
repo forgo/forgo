@@ -1,255 +1,51 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>forgo &middot; Admin</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2L4 8v8c0 7.7 5.1 14.9 12 16 6.9-1.1 12-8.3 12-16V8L16 2z' fill='%236d9cff'/></svg>">
-<link rel="stylesheet" href="/static/theme/forgo-theme.css">
-<link rel="stylesheet" href="/static/style.css">
-<script src="/static/theme.js"></script>
+<title>Admin &middot; forgo</title>
+{{> partials/head.html}}
+<script src="/static/qr.js" defer></script>
+<script src="/static/name-check.js" defer></script>
+<script type="module" src="/static/admin/main.js" blocking="render"></script>
 </head>
 <body>
-<a href="#main-content" class="skip-nav">Skip to content</a>
-<div class="app-layout">
-
-<header class="app-header">
-  <div class="header-left">
-    <h1>forgo</h1>
-    <span class="brand">admin</span>
-  </div>
-  <div class="header-right">
-    <span id="user-indicator"></span>
-    <span id="mode-toggle"></span>
-    <button class="btn-ghost btn-sm" data-action="reload-config">Reload Config</button>
-    <button class="btn-ghost btn-sm" data-action="logout">Logout</button>
-  </div>
+<forgo-layout left-size="220">
+<header slot="header" class="bar">
+<forgo-icon-button class="narrow-only" icon="menu" label="Menu" commandfor="menu-drawer" command="--show"></forgo-icon-button>
+<a class="brand" href="/admin">forgo <forgo-badge>Admin</forgo-badge></a>
+<forgo-button class="find" commandfor="palette" command="--show" justify="left"><forgo-icon slot="left" name="search"></forgo-icon>Search or do&hellip;<forgo-kbd slot="right" keys="mod+k"></forgo-kbd></forgo-button>
+<forgo-icon-button class="narrow-only bar-end" icon="search" label="Search or do" commandfor="palette" command="--show"></forgo-icon-button>
+<forgo-menu id="me">
+<forgo-avatar name="Admin" icon="user" pressable></forgo-avatar>
+<forgo-menu-item data-theme-toggle>Light or dark</forgo-menu-item>
+<forgo-menu-item id="reload-config">Read the configuration again</forgo-menu-item>
+<hr>
+<forgo-menu-item id="sign-out">Sign out</forgo-menu-item>
+</forgo-menu>
 </header>
-
-<div class="app-body">
-  <nav class="sidebar">
-    <a class="nav-item active" data-tab="overview" href="/admin">Overview</a>
-    <a class="nav-item" data-tab="domains" href="/admin/domains">Domains</a>
-    <a class="nav-item" data-tab="users" href="/admin/users">Users</a>
-    <a class="nav-item" data-tab="logs" href="/admin/logs">Logs</a>
-  </nav>
-
-  <div class="sidebar-separator"></div>
-
-  <main class="content" id="main-content">
-    <div class="content-scroll">
-      <div id="msg"></div>
-
-      <!-- Overview -->
-      <section class="tab-panel active" id="tab-overview">
-        <h2>Overview</h2>
-        <div class="stat-grid" id="overview-stats"></div>
-      </section>
-
-      <!-- Domains -->
-      <section class="tab-panel" id="tab-domains">
-        <div class="section-header">
-          <h2>Domains</h2>
-          <forgo-tooltip text="A Domain is a user-facing product (e.g. Shop). Each domain groups Clients, Scopes, and Roles. Users see domains on their account page."></forgo-tooltip>
-          <div class="section-header-actions">
-            <button class="btn-primary btn-sm" data-action="open-add-domain"><forgo-icon name="plus" data-size="sm"></forgo-icon> Add Domain</button>
-          </div>
-        </div>
-        <div id="domains-list"></div>
-      </section>
-
-      <!-- Users (with sub-tabs: List, Sessions, Invites, Usernames) -->
-      <section class="tab-panel" id="tab-users">
-        <nav class="sub-tabs" id="users-sub-tabs">
-          <a class="sub-tab active" data-sub="list" href="/admin/users">Users</a>
-          <a class="sub-tab" data-sub="sessions" href="/admin/users/sessions">Sessions</a>
-          <a class="sub-tab" data-sub="invites" href="/admin/users/invites">Invites</a>
-          <a class="sub-tab" data-sub="usernames" href="/admin/users/usernames">Usernames</a>
-        </nav>
-
-        <div class="sub-panel active" id="sub-users-list">
-          <div id="users-list"></div>
-          <div class="card">
-            <div class="card-title">Create User</div>
-            <div class="form-row">
-              <label for="u-username">Username</label>
-              <forgo-input id="u-username" placeholder="ann"></forgo-input>
-            </div>
-            <div class="form-row">
-              <label for="u-display">Display Name</label>
-              <forgo-input id="u-display" placeholder="Ann"></forgo-input>
-            </div>
-            <div class="form-row">
-              <label for="u-email">Email</label>
-              <forgo-input id="u-email" type="email" placeholder="user@example.com"></forgo-input>
-            </div>
-            <div class="form-row flex items-center gap-2">
-              <input id="u-email-verified" type="checkbox" style="width:auto">
-              <label for="u-email-verified" style="margin:0">Skip email verification</label>
-            </div>
-            <div class="form-row">
-              <label for="u-totp">TOTP Secret</label>
-              <div class="flex gap-2">
-                <input id="u-totp" placeholder="Click Generate (optional)" class="flex-1 text-mono text-sm" readonly>
-                <button class="btn-ghost btn-sm" data-action="gen-totp" type="button">Generate</button>
-                <button class="btn-ghost btn-sm hidden" data-action="clear-totp" type="button" id="u-totp-clear">Clear</button>
-              </div>
-              <div id="u-totp-setup" class="totp-card hidden mt-3">
-                <p class="text-sm" style="margin:0 0 12px;color:var(--forgo-color-fg-2)">The user must scan this QR code with their own authenticator app before they can sign in.</p>
-                <div id="u-totp-qr" class="qr-wrap"></div>
-                <p class="text-xs text-muted mt-3" style="margin-bottom:0">Or enter manually: <code id="u-totp-b32" style="user-select:all"></code></p>
-              </div>
-            </div>
-            <div class="form-row">
-              <label>Status</label>
-              <forgo-select id="u-status" name="u-status" value="1">
-                <option value="1">Active</option>
-                <option value="0">Pending</option>
-                <option value="2">Disabled</option>
-                <option value="3">Email Unverified</option>
-                <option value="4">Setup Required</option>
-              </forgo-select>
-            </div>
-            <div class="form-actions">
-              <button class="btn-primary" data-action="add-user">Create User</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="sub-panel" id="sub-users-sessions">
-          <div id="sessions-list"></div>
-        </div>
-
-        <div class="sub-panel" id="sub-users-invites">
-          <div class="section-header">
-            <h2>Invites</h2>
-            <forgo-tooltip text="Invite links allow new users to register. Optionally reserve a username for the invitee."></forgo-tooltip>
-            <div class="section-header-actions">
-              <button class="btn-primary btn-sm" data-action="open-add-invite"><forgo-icon name="plus" data-size="sm"></forgo-icon> Create Invite</button>
-            </div>
-          </div>
-          <div id="invites-list"></div>
-        </div>
-
-        <div class="sub-panel" id="sub-users-usernames">
-          <div class="card mb-4">
-            <div class="card-title">Check Availability</div>
-            <div class="form-row">
-              <label for="un-check">Username</label>
-              <div class="form-inline">
-                <forgo-input id="un-check" placeholder="username"></forgo-input>
-                <button class="btn-primary" data-action="check-username">Check</button>
-              </div>
-            </div>
-            <div id="un-check-result" class="mt-2"></div>
-          </div>
-
-          <div class="flex items-center gap-2 mb-2">
-            <h3 style="flex-shrink:0">Reserved</h3>
-            <forgo-creatable id="reserve-input" placeholder="Reserve usernames..." style="flex:1"></forgo-creatable>
-            <button type="button" id="reserve-btn" class="btn-sm btn-primary" style="flex-shrink:0" data-action="submit-reserve" disabled>Reserve</button>
-          </div>
-          <div id="reserved-list"></div>
-
-          <div class="flex items-center gap-2 mb-2 mt-6">
-            <h3 style="flex-shrink:0">Blocked</h3>
-            <forgo-creatable id="block-input" placeholder="Block usernames..." style="flex:1"></forgo-creatable>
-            <button type="button" id="block-btn" class="btn-sm btn-primary" style="flex-shrink:0" data-action="submit-block" disabled>Block</button>
-          </div>
-          <div id="blocked-list"></div>
-        </div>
-      </section>
-
-      <!-- Domain Detail (sub-tabbed) -->
-      <section class="tab-panel" id="tab-domain-detail" style="display:none">
-        <nav class="sub-tabs" id="domain-sub-tabs">
-          <a class="sub-tab active" data-dsub="details" href="#">Details</a>
-          <a class="sub-tab" data-dsub="clients" href="#">Clients</a>
-          <a class="sub-tab" data-dsub="scopes" href="#">Scopes</a>
-          <a class="sub-tab" data-dsub="roles" href="#">Roles</a>
-          <a class="sub-tab" data-dsub="links" href="#">Links</a>
-        </nav>
-
-        <div class="sub-panel active" id="dsub-details">
-          <div id="domain-detail-header"></div>
-        </div>
-
-        <div class="sub-panel" id="dsub-clients">
-          <div id="clients-list-view">
-            <div class="section-header">
-              <h2>Clients</h2>
-              <forgo-tooltip text="OAuth 2.0 applications that authenticate through this domain."></forgo-tooltip>
-              <div class="section-header-actions">
-                <button class="btn-primary btn-sm" data-action="open-add-client"><forgo-icon name="plus" data-size="sm"></forgo-icon> Add Client</button>
-              </div>
-            </div>
-            <div id="domain-clients-list"></div>
-          </div>
-          <div id="client-detail-view" style="display:none">
-            <div class="mb-4">
-              <a href="#" data-action="close-client-detail" class="text-sm">&larr; Back to Clients</a>
-            </div>
-            <div id="client-detail-content"></div>
-          </div>
-        </div>
-
-        <div class="sub-panel" id="dsub-scopes">
-          <div class="section-header">
-            <h2>Scopes</h2>
-            <forgo-tooltip text="Atomic permissions (e.g. api:read). Group them into Roles, then assign roles to clients or individual users."></forgo-tooltip>
-            <div class="section-header-actions">
-              <button class="btn-primary btn-sm" data-action="open-add-scope"><forgo-icon name="plus" data-size="sm"></forgo-icon> Add Scope</button>
-            </div>
-          </div>
-          <div id="scopes-list"></div>
-        </div>
-
-        <div class="sub-panel" id="dsub-roles">
-          <div class="section-header" id="roles-section">
-            <h2>Roles</h2>
-            <forgo-tooltip text="A Role bundles scopes together (e.g. role 'editor' grants scopes 'read' and 'write'). Assign as a client's default, or grant to specific users."></forgo-tooltip>
-            <div class="section-header-actions">
-              <button class="btn-primary btn-sm" data-action="open-add-role"><forgo-icon name="plus" data-size="sm"></forgo-icon> Add Role</button>
-            </div>
-          </div>
-          <div id="roles-list"></div>
-        </div>
-
-        <div class="sub-panel" id="dsub-links">
-          <div class="section-header">
-            <h2>Links</h2>
-            <forgo-tooltip text="User-facing links shown on the account page for this domain (e.g. App Store, documentation, web app)."></forgo-tooltip>
-            <div class="section-header-actions">
-              <button class="btn-ghost btn-sm" data-action="dm-add-link"><forgo-icon name="plus" data-size="sm"></forgo-icon> Add Link</button>
-            </div>
-          </div>
-          <div id="domain-links-editor"></div>
-          <div class="form-actions mt-4">
-            <button class="btn-primary btn-sm" data-action="save-domain-links">Save Links</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Logs -->
-      <section class="tab-panel" id="tab-logs">
-        <h2>Audit Log</h2>
-        <div id="logs-list"></div>
-      </section>
-
-      <section class="tab-panel" id="tab-user-detail" style="display:none">
-        <div class="mb-4">
-          <a href="/admin/users" data-action="close-user-detail" class="text-sm">&larr; Back to Users</a>
-        </div>
-        <div id="user-detail-content"></div>
-      </section>
-
-    </div>
-  </main>
+<div slot="left" class="side">
+<forgo-nav id="menu" aria-label="Admin">
+<a href="/admin">Overview</a>
+<forgo-nav-group heading="People">
+<a href="/admin/users">Users</a>
+<a href="/admin/invites">Invites</a>
+<a href="/admin/sessions">Sessions</a>
+<a href="/admin/usernames">Usernames</a>
+</forgo-nav-group>
+<forgo-nav-group heading="Applications">
+<a href="/admin/domains">Domains</a>
+</forgo-nav-group>
+<forgo-nav-group heading="Activity">
+<a href="/admin/logs">Audit log</a>
+</forgo-nav-group>
+</forgo-nav>
 </div>
+<main id="view" class="wide"></main>
+</forgo-layout>
 
-</div>
-<script src="/static/qr.js"></script>
-<script type="module" src="/static/components.js"></script>
-<script type="module" src="/static/admin.js"></script>
+<forgo-drawer id="menu-drawer" side="left" size="260" label="Menu"></forgo-drawer>
+<forgo-drawer id="panel" size="480"></forgo-drawer>
+<forgo-command id="palette" placeholder="Find a page, a user or a domain, or do something" label="Search or do"></forgo-command>
+<form method="POST" action="/admin/logout" id="sign-out-form" hidden></form>
+<forgo-toast placement="bottom"></forgo-toast>
 </body>
 </html>
