@@ -1,5 +1,6 @@
-# Build artifacts
+# Build artifacts, and what is fetched for them
 build/
+.cache/
 *.o
 *.a
 *.so

@@ -120,7 +120,13 @@ api POST /api/v1/clients '{
 }'
 
 echo ""
-echo "Users (100 unverified):"
+echo "Users (demo, who can sign in, and 100 unverified):"
+api POST /api/v1/users '{
+  "username":"demo",
+  "display_name":"Demo User",
+  "email":"demo@example.com",
+  "email_verified":true
+}'
 i=1
 while [ "$i" -le 100 ]; do
     padded=$(printf "%03d" "$i")

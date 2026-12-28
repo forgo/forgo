@@ -310,9 +310,9 @@ if [ "$HAS_NGINX" = "1" ]; then
         pass "nginx: /login -> 200" || \
         fail "nginx" "login expected 200, got $HTTP_CODE"
 
-    HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$NX/static/style.css")
+    HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$NX/static/pages.css")
     [ "$HTTP_CODE" = "200" ] && \
-        pass "nginx: /static/style.css -> 200" || \
+        pass "nginx: /static/pages.css -> 200" || \
         fail "nginx" "static expected 200, got $HTTP_CODE"
 
     # Stop nginx

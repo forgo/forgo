@@ -1,49 +1,104 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Account &middot; forgo</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2L4 8v8c0 7.7 5.1 14.9 12 16 6.9-1.1 12-8.3 12-16V8L16 2z' fill='%236d9cff'/></svg>">
-<link rel="stylesheet" href="/static/theme/forgo-theme.css">
-<link rel="stylesheet" href="/static/style.css">
-<script src="/static/theme.js"></script>
-<script type="module" src="/static/components.js"></script>
+<title>Your account &middot; forgo</title>
+{{> partials/head.html}}
+<script src="/static/name-check.js" defer></script>
+<script type="module" src="/static/account.js" blocking="render"></script>
 </head>
 <body>
-<div class="app-layout">
-
-<header class="app-header">
-  <div class="header-left">
-    <h1>forgo</h1>
-    <span class="brand">account</span>
-  </div>
-  <div class="header-right">
-    <span id="mode-toggle"></span>
-    <form method="POST" action="/logout">
-      <button type="submit" class="btn-ghost btn-sm">Sign Out</button>
-    </form>
-  </div>
+<forgo-layout left-size="220">
+<header slot="header" class="bar">
+<forgo-icon-button class="narrow-only" icon="menu" label="Menu" commandfor="menu-drawer" command="--show"></forgo-icon-button>
+<a class="brand" href="/account">forgo</a>
+<forgo-menu class="bar-end">
+<forgo-avatar name="{{name}}" pressable></forgo-avatar>
+<forgo-menu-item data-theme-toggle>Light or dark</forgo-menu-item>
+<hr>
+<forgo-menu-item id="sign-out">Sign out</forgo-menu-item>
+</forgo-menu>
+</header>
+<div slot="left" class="side">
+<forgo-nav id="menu" aria-label="Your account" follow="section">
+<a href="#profile">Profile</a>
+<a href="#security">Security</a>
+<a href="#domains">Apps</a>
+<a href="#delete">Delete account</a>
+</forgo-nav>
+</div>
+<main class="column">
+<header class="who">
+<forgo-avatar name="{{name}}" size="lg" aria-hidden="true"></forgo-avatar>
+<div><h1>{{name}}</h1><p>@{{username}}</p></div>
 </header>
 
-<div class="app-body">
-  <nav class="sidebar">
-    <a class="nav-item active" data-tab="overview" href="/account">Overview</a>
-    <a class="nav-item" data-tab="domains" href="/account/domains">Products</a>
-    <a class="nav-item" data-tab="security" href="/account/security">Security</a>
-  </nav>
+<section id="profile">
+<h2>Profile</h2>
+<forgo-card>
+<dl class="lines">
+<div><dt>Display name</dt><dd>{{name}}</dd><forgo-button size="sm" commandfor="edit-name" command="--show" aria-label="Change display name">Change</forgo-button></div>
+<div><dt>Username</dt><dd>@{{username}}</dd><forgo-button size="sm" commandfor="edit-username" command="--show" aria-label="Change username">Change</forgo-button></div>
+<div><dt>Email</dt><dd>{{#if email}}{{email}}{{/if}}{{#unless email}}<span class="quiet">None</span>{{/unless}}
+{{#if verified}}<forgo-badge intent="success">Verified</forgo-badge>{{/if}}{{#if unverified}}<forgo-badge intent="warn">Not verified</forgo-badge>{{/if}}</dd>
+<forgo-button size="sm" commandfor="edit-email" command="--show" aria-label="Change email">Change</forgo-button></div>
+</dl>
+</forgo-card>
+</section>
 
-  <div class="sidebar-separator"></div>
+<section id="security">
+<h2>Security</h2>
+{{#if unverified}}<forgo-alert intent="warn" heading="Verify your email address">Open the link in the email we sent you. Until then you can't sign in to any app.
+<form slot="actions" method="POST" action="/account/email/resend"><forgo-button size="sm">Send it again</forgo-button></form></forgo-alert>{{/if}}
+{{#unless totp}}<forgo-alert intent="accent" heading="Add an authenticator app">Whoever gets into your email can sign in as you. An app on your phone prevents that, and works offline.
+<form slot="actions" action="/account/totp/setup"><forgo-button size="sm" variant="solid" intent="accent">Set it up</forgo-button></form></forgo-alert>{{/unless}}
+{{#if codes_low}}<forgo-alert intent="warn" heading="You are running out of recovery codes">Set up your authenticator again to get ten new ones.</forgo-alert>{{/if}}
+<forgo-card>
+<dl class="lines">
+<div><dt>Authenticator app</dt><dd>{{#if totp}}<forgo-badge intent="success">On</forgo-badge>{{/if}}{{#unless totp}}<span class="quiet">Not set up. Codes come by email.</span>{{/unless}}</dd>
+{{#if totp}}<form action="/account/totp/setup"><forgo-button size="sm" aria-label="Change authenticator app">Change</forgo-button></form>{{/if}}</div>
+<div><dt>Recovery codes</dt><dd>{{#if codes}}{{codes}}{{/if}}{{#unless codes}}<span class="quiet">You get them with the authenticator app.</span>{{/unless}}</dd></div>
+</dl>
+</forgo-card>
+</section>
 
-  <main class="content">
-    <div class="content-scroll">
-      {{content}}
-    </div>
-  </main>
-</div>
+<section id="domains">
+<h2>Apps</h2>
+<div class="cards" id="my-apps" aria-busy="true"><forgo-skeleton shape="box"></forgo-skeleton><forgo-skeleton shape="box"></forgo-skeleton></div>
+<div id="more" class="stack" hidden><h3>You can also use</h3><div class="cards" id="more-apps"></div></div>
+</section>
 
-</div>
-<script src="/static/utils.js"></script>
-<script type="module" src="/static/account.js"></script>
+<section id="delete">
+<forgo-card class="last-resort" heading="Delete your account" heading-level="2">
+Your profile and your access to every app go at once. This can't be undone.
+<forgo-button slot="footer" intent="danger" id="delete-account">Delete account&hellip;</forgo-button>
+</forgo-card>
+<form method="POST" action="/account/delete" id="delete-form" hidden></form>
+</section>
+</main>
+</forgo-layout>
+
+<forgo-drawer id="menu-drawer" side="left" size="260" label="Menu"></forgo-drawer>
+
+<forgo-drawer id="edit-name" size="400"><span slot="header">Change your display name</span>
+<form method="POST" action="/account/display-name">
+<forgo-form-field label="Display name" hint="What other people see."><forgo-input name="display_name" value="{{name}}" maxlength="127" required autofocus></forgo-input></forgo-form-field>
+<forgo-button variant="solid" intent="accent">Save</forgo-button>
+</form></forgo-drawer>
+
+<forgo-drawer id="edit-username" size="400"><span slot="header">Change your username</span>
+<form method="POST" action="/account/username">
+<forgo-form-field label="Username" id="username-field" hint="You sign in with it."><forgo-input prefix="@" name="username" id="username" value="{{username}}" pattern="[a-z][a-z0-9_]{0,31}" title="1-32 lowercase letters, digits, underscores" autocomplete="off" required autofocus></forgo-input></forgo-form-field>
+<forgo-alert intent="warn">Somebody else can take @{{username}} as soon as you change it.</forgo-alert>
+<forgo-button variant="solid" intent="accent" id="username-save">Save</forgo-button>
+</form></forgo-drawer>
+
+<forgo-drawer id="edit-email" size="400"><span slot="header">Change your email address</span>
+<form method="POST" action="/account/email/change">
+<forgo-form-field label="New email address" hint="We send a code there. Your address changes once you enter it."><forgo-input type="email" name="email" autocomplete="email" required autofocus></forgo-input></forgo-form-field>
+<forgo-button variant="solid" intent="accent">Send the code</forgo-button>
+</form></forgo-drawer>
+
+<form method="POST" action="/logout" id="sign-out-form" hidden></form>
+<forgo-toast placement="bottom"></forgo-toast>
 </body>
 </html>

@@ -1,34 +1,21 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Authorize &middot; forgo</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2L4 8v8c0 7.7 5.1 14.9 12 16 6.9-1.1 12-8.3 12-16V8L16 2z' fill='%236d9cff'/></svg>">
-<link rel="stylesheet" href="/static/theme/forgo-theme.css">
-<link rel="stylesheet" href="/static/style.css">
-<script src="/static/theme.js"></script>
+<title>{{app}} &middot; forgo</title>
+{{> partials/head.html}}
 </head>
 <body>
-<div class="narrow">
-<div class="text-center">
-  <h1>Authorization Request</h1>
-  <p class="subtitle">An application is requesting access to your account.</p>
-</div>
-<div class="box mt-6">
-  <div class="consent-detail">
-    <span class="consent-label">Client</span>
-    <span class="consent-value">{{client_id}}</span>
-  </div>
-  <div class="consent-detail">
-    <span class="consent-label">Scope</span>
-    <span class="consent-value">{{scope_shown}}</span>
-  </div>
-  <div class="consent-detail">
-    <span class="consent-label">Redirect</span>
-    <span class="consent-value">{{redirect_uri}}</span>
-  </div>
-</div>
+<main class="page">
+<header>
+<forgo-avatar name="{{app}}" src="{{icon}}" shape="square" size="lg" aria-hidden="true"></forgo-avatar>
+<h1>{{app}} wants to use your account</h1>
+</header>
+<forgo-card>
+{{#if can}}<h2>It will be able to</h2>
+<ul class="can">{{can}}</ul>{{/if}}{{#unless can}}<p>It only wants to know that you have signed in.</p>{{/unless}}
+<p class="where">You go back to <code>{{redirect_uri}}</code></p>
+</forgo-card>
+<div class="actions">
 <form method="POST" action="/oauth/authorize">
 <input type="hidden" name="client_id" value="{{client_id}}">
 <input type="hidden" name="redirect_uri" value="{{redirect_uri}}">
@@ -38,11 +25,22 @@
 <input type="hidden" name="code_challenge" value="{{code_challenge}}">
 <input type="hidden" name="code_challenge_method" value="S256">
 <input type="hidden" name="response_type" value="code">
-<div class="consent-actions">
-  <button type="submit" name="answer" value="approve" class="btn-primary">Approve</button>
-  <button type="submit" name="answer" value="deny">Deny</button>
-</div>
+<input type="hidden" name="answer" value="deny">
+<forgo-button full-width>Deny</forgo-button>
+</form>
+<form method="POST" action="/oauth/authorize">
+<input type="hidden" name="client_id" value="{{client_id}}">
+<input type="hidden" name="redirect_uri" value="{{redirect_uri}}">
+<input type="hidden" name="scope" value="{{scope}}">
+<input type="hidden" name="state" value="{{state}}">
+<input type="hidden" name="nonce" value="{{nonce}}">
+<input type="hidden" name="code_challenge" value="{{code_challenge}}">
+<input type="hidden" name="code_challenge_method" value="S256">
+<input type="hidden" name="response_type" value="code">
+<input type="hidden" name="answer" value="approve">
+<forgo-button variant="solid" intent="accent" full-width>Approve</forgo-button>
 </form>
 </div>
+</main>
 </body>
 </html>

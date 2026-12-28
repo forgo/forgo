@@ -369,13 +369,13 @@ HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' \
 section "SPA history routing (/admin/*)"
 # =============================================================================
 
-# /admin/clients with cookie -> 200 (SPA HTML containing admin.js)
+# /admin/clients with cookie -> 200 (SPA HTML containing admin/main.js)
 RESP=$(curl -s -b "forgo_admin=$SESSION_COOKIE" "$BASE/admin/clients")
 HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' \
     -b "forgo_admin=$SESSION_COOKIE" "$BASE/admin/clients")
-[ "$HTTP_CODE" = "200" ] && echo "$RESP" | grep -q 'admin.js' && \
+[ "$HTTP_CODE" = "200" ] && echo "$RESP" | grep -q 'admin/main.js' && \
     pass "GET /admin/clients with cookie -> 200 (SPA HTML)" || \
-    fail "SPA routing" "expected 200 with admin.js, got $HTTP_CODE"
+    fail "SPA routing" "expected 200 with admin/main.js, got $HTTP_CODE"
 
 # /admin/users/usr_abc with cookie -> 200 (SPA HTML)
 HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' \
