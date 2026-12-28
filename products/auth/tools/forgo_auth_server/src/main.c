@@ -288,7 +288,7 @@ static CliArgs parse_args(int argc, char **argv) {
 #ifndef FORGO_VERSION
 #define FORGO_VERSION "dev"
 #endif
-      fprintf(stderr, "forgo %s\n", FORGO_VERSION);
+      fprintf(stderr, "forgo-auth-server %s\n", FORGO_VERSION);
       exit(0);
     } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
       fprintf(

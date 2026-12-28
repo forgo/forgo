@@ -33,7 +33,7 @@ Before starting forgo-auth-server in production, verify the following:
 
 | Item | How to set | Notes |
 |------|-----------|-------|
-| **Reverse proxy** | External (nginx, Caddy, cloud LB) | forgo does not terminate TLS. Always deploy behind a TLS-terminating proxy. |
+| **Reverse proxy** | External (nginx, Caddy, cloud LB) | forgo-auth does not terminate TLS. Always deploy behind a TLS-terminating proxy. |
 | **Secure cookies** | `FORGO_AUTH_SECURE_COOKIES=1` or `secure_cookies: true` | Adds `Secure` flag to cookies and emits `Strict-Transport-Security` header. Always so with an `https://` issuer. |
 | **Trusted proxies** | `FORGO_AUTH_TRUSTED_PROXIES` or `trusted_proxies` in config | Addresses or networks of your proxies, to tell clients apart for rate limiting and the audit log. Needed unless the proxy is on the same machine. |
 
@@ -641,7 +641,7 @@ The admin dashboard also provides a real-time audit event stream via Server-Sent
 
 ### TLS Termination
 
-forgo does not terminate TLS by design. TLS is the operator's responsibility.
+forgo-auth does not terminate TLS by design. TLS is the operator's responsibility.
 
 - [ ] Deploy behind a TLS-terminating reverse proxy (nginx, Caddy, cloud LB)
 - [ ] Enforce TLS 1.2+ with strong cipher suites
@@ -650,7 +650,7 @@ forgo does not terminate TLS by design. TLS is the operator's responsibility.
 
 ### Network Isolation
 
-- [ ] Bind forgo to `127.0.0.1` or a private interface with `--bind`; never expose port 8080 directly
+- [ ] Bind forgo-auth to `127.0.0.1` or a private interface with `--bind`; never expose port 8080 directly
 - [ ] Place admin API routes (`/admin/*`, `/api/v1/*`) behind network-level access controls or restrict to internal networks
 - [ ] Use Kubernetes NetworkPolicy or security groups to restrict ingress to the proxy only
 - [ ] Set `cors_admin_origin` only if the admin dashboard is accessed from a different origin (leave empty for same-origin)
@@ -683,7 +683,7 @@ If using SQLite, enable `persistence.enabled` in Helm values for a writable `/da
 
 - [ ] Monitor health and readiness probes
 - [ ] Review audit logs regularly for anomalous activity (failed logins, admin actions)
-- [ ] Keep forgo updated to the latest release for security fixes
+- [ ] Keep forgo-auth updated to the latest release for security fixes
 - [ ] Test backup restoration periodically
 - [ ] Verify JWKS is reachable from all relying parties after key rotation
 

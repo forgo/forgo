@@ -1,5 +1,5 @@
 <p align="center">
-  <strong>forgo</strong><br>
+  <strong>forgo-auth</strong><br>
   <sub>A complete OAuth 2.0 + user identity server in C. One static binary. ~3 MB.</sub>
 </p>
 
@@ -13,13 +13,13 @@
 
 ---
 
-## Why forgo?
+## Why forgo-auth?
 
 Most auth servers ship as multi-hundred-megabyte Java/.NET/Go services that require runtimes, ORMs, and sprawling dependency trees.
 
-**forgo** is the opposite:
+**forgo-auth** is the opposite:
 
-| | forgo | Typical auth server |
+| | forgo-auth | Typical auth server |
 |---|---|---|
 | Binary size | **~3 MB** (static, `FROM scratch`) | 50–500 MB |
 | Runtime memory | **16 MB** per worker | 512 MB – 2 GB |
@@ -29,7 +29,7 @@ Most auth servers ship as multi-hundred-megabyte Java/.NET/Go services that requ
 
 The cryptography is [libsodium](https://doc.libsodium.org)'s, which is widely used and reviewed. Only TOTP and the SHA-1 it needs are implemented here. The entire server compiles to a single static binary that runs on a `scratch` Docker image.
 
-If you want an auth server that starts in milliseconds, runs anywhere a C compiler does, and gets out of your way — forgo is for you.
+If you want an auth server that starts in milliseconds, runs anywhere a C compiler does, and gets out of your way — forgo-auth is for you.
 
 ---
 
@@ -48,7 +48,7 @@ The server is running at **http://localhost:8080**. Open the admin dashboard at 
 
 ```bash
 # One-liner (downloads pre-built binaries or builds from source)
-curl -fsSL https://raw.githubusercontent.com/forgo/forgo-auth/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/forgo/forgo/main/products/auth/install.sh | sh
 
 # Or build and install locally
 make install PREFIX=~/.local/bin
@@ -87,7 +87,7 @@ This builds the server, seeds example clients/scopes/roles, starts the server, a
 
 ### User Identity & Authentication
 
-forgo is not just an OAuth token issuer — it manages the full user lifecycle:
+forgo-auth is not just an OAuth token issuer — it manages the full user lifecycle:
 
 | Feature | Detail |
 |---------|--------|
@@ -121,7 +121,7 @@ See [docs/user-state-machine.md](docs/user-state-machine.md) for the full state 
 
 ### Compliance
 
-forgo is designed with regulatory and industry audit requirements in mind:
+forgo-auth is designed with regulatory and industry audit requirements in mind:
 
 | Standard | Scope | Implementation |
 |----------|-------|----------------|
@@ -155,7 +155,7 @@ make SQLITE=1
 - **Hot-reload** — `kill -HUP <pid>` to reload config without downtime
 - **Health checks** — `/api/v1/health` (liveness) and `/api/v1/ready` (readiness)
 - **Admin dashboard** — web UI for managing clients, scopes, roles, users, sessions, and audit logs
-- **CLI** (`forgo`) — scriptable admin, device flow, and JWT inspection in one binary
+- **CLI** (`forgo-auth`) — scriptable admin, device flow, and JWT inspection in one binary
 - **Rate limiting** — 100 requests a minute for each client address, also behind a proxy named in `trusted_proxies`
 - **Database schema** — created at startup, and updated in place
 - **Backups** — `--backup FILE` copies a SQLite database whole while the server runs
@@ -166,7 +166,7 @@ make SQLITE=1
 ## Architecture
 
 ```
-forgo-auth/
+products/auth/
 ├── libs/
 │   ├── forgo_auth_util/       # Constant-time compare, text and address checks
 │   ├── forgo_crypto/          # libsodium, TOTP, key files
@@ -186,7 +186,7 @@ forgo-auth/
 │   └── forgo_qr/              # QR code encoder (terminal UTF-8 output)
 ├── tools/
 │   ├── forgo_auth_server/     # The server (HTTP + embedded web assets)
-│   ├── forgo-cli/             # Unified CLI (admin + device flow + JWT decode)
+│   ├── forgo_auth_cli/        # Unified CLI (admin + device flow + JWT decode)
 │   └── embed/                 # Build tool: embed files as C arrays
 ├── sdk/
 │   └── go/forgoverify/        # Go SDK: JWKS + Ed25519 JWT verification
@@ -215,7 +215,6 @@ forgo-auth/
 │   ├── demo.sh                # Build + start + seed + launch demo app
 │   └── k8s-testbed.sh         # Local K8s testbed (kind/k3d)
 ├── completions/               # Bash + Zsh completions
-├── .github/workflows/         # CI/CD (build matrix, Docker, releases)
 ├── third_party/sqlite/        # Vendored SQLite amalgamation
 ├── install.sh                 # One-line installer (download or build from source)
 ├── Makefile                   # Top-level build orchestration
@@ -309,7 +308,7 @@ See [`forgo-auth.example.json`](forgo-auth.example.json) for all options.
 
 ### Domains
 
-forgo uses a **domain** model for multi-tenant configuration. Each domain defines its own scopes, roles, and audience URL. Clients belong to a domain, and tokens are audience-bound.
+forgo-auth uses a **domain** model for multi-tenant configuration. Each domain defines its own scopes, roles, and audience URL. Clients belong to a domain, and tokens are audience-bound.
 
 ```json
 {
@@ -414,7 +413,7 @@ docker run -p 127.0.0.1:8080:8080 \
 
 Behind a proxy, also set `FORGO_AUTH_TRUSTED_PROXIES` to its address or network. Otherwise all clients share one rate limit.
 
-Each release (there is none yet) puts its images at `ghcr.io/forgo/forgo-auth-server`: `:v0.1.0`, for example, and `:v0.1.0-postgres` with PostgreSQL. `:edge` is the main branch.
+Each release (there is none yet) puts its images at `ghcr.io/forgo/forgo-auth-server`: `:0.1.0`, for example, and `:0.1.0-postgres` with PostgreSQL. `:latest` and `:latest-postgres` are the newest release.
 
 ### Docker Compose
 
@@ -483,7 +482,7 @@ terraform init && terraform apply
 
 ### TLS / Reverse Proxy
 
-forgo doesn't handle TLS — use a reverse proxy in production. Example configs are provided for [nginx](examples/reverse-proxy/nginx.conf) and [Caddy](examples/reverse-proxy/Caddyfile). App Platform and cloud load balancers handle TLS automatically.
+forgo-auth doesn't handle TLS — use a reverse proxy in production. Example configs are provided for [nginx](examples/reverse-proxy/nginx.conf) and [Caddy](examples/reverse-proxy/Caddyfile). App Platform and cloud load balancers handle TLS automatically.
 
 ---
 
@@ -492,25 +491,25 @@ forgo doesn't handle TLS — use a reverse proxy in production. Example configs 
 | Tool | Description |
 |------|-------------|
 | `forgo-auth-server` | OAuth 2.0 + identity server with embedded web UI |
-| `forgo` | CLI — admin, device flow, and JWT decode in one binary |
+| `forgo-auth` | CLI — admin, device flow, and JWT decode in one binary |
 
 ### CLI
 
 ```bash
-forgo health                                   # Server health
-forgo clients list                             # List OAuth clients
-forgo domains add --id shop --name Shop        # Create a domain
-forgo scopes add --name api:read --domain shop # Create a domain-scoped scope
-forgo roles add --name user --domain shop --scopes "api:read"
-forgo device --client my-app                   # Device flow with QR code
-forgo token eyJhbGciOiJFZERTQSIs...           # Decode JWT
+forgo-auth health                              # Server health
+forgo-auth clients list                        # List OAuth clients
+forgo-auth domains add --id shop --name Shop   # Create a domain
+forgo-auth scopes add --name api:read --domain shop # Create a domain-scoped scope
+forgo-auth roles add --name user --domain shop --scopes "api:read"
+forgo-auth device --client my-app              # Device flow with QR code
+forgo-auth token eyJhbGciOiJFZERTQSIs...      # Decode JWT
 ```
 
 ### Inspect a JWT
 
 ```bash
-forgo token eyJhbGciOiJFZERTQSIs...
-echo $TOKEN | forgo token -
+forgo-auth token eyJhbGciOiJFZERTQSIs...
+echo $TOKEN | forgo-auth token -
 ```
 
 Displays header, payload, decoded claims with relative timestamps, and expiry status — with color output.
@@ -528,19 +527,19 @@ Browse to `http://localhost:8080/admin/` to manage clients, domains, users, sess
 ```bash
 export FORGO_AUTH_ADMIN_TOKEN=your-admin-token
 
-forgo clients list
-forgo domains add --id shop --name "Shop" --audience https://api.shop.example.com
-forgo scopes add --name api:read --desc "Read access" --domain shop
-forgo roles add --name user --scopes "api:read" --domain shop
-forgo config reload
+forgo-auth clients list
+forgo-auth domains add --id shop --name "Shop" --audience https://api.shop.example.com
+forgo-auth scopes add --name api:read --desc "Read access" --domain shop
+forgo-auth roles add --name user --scopes "api:read" --domain shop
+forgo-auth config reload
 ```
 
 ### Go SDK
 
-Verify forgo JWTs in Go services with zero external dependencies:
+Verify forgo-auth JWTs in Go services with zero external dependencies:
 
 ```go
-import "github.com/forgo/forgo-auth/sdk/go/forgoverify"
+import "github.com/forgo/forgo/products/auth/sdk/go/forgoverify"
 
 v, _ := forgoverify.New("https://auth.example.com",
     forgoverify.WithAudience("https://api.shop.example.com"))

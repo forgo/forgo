@@ -95,7 +95,7 @@ api POST /api/v1/clients '{
   "grant_types":["authorization_code","device_code"],
   "domain_id":"default"
 }'
-# The server makes up its secret: "forgo clients ..." or the admin page gives a
+# The server makes up its secret: "forgo-auth clients ..." or the admin page gives a
 # new one when it is needed
 api POST /api/v1/clients '{
   "client_id":"demo-backend",

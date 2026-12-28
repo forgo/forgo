@@ -49,8 +49,8 @@ RUN set -- SQLITE=1 LDFLAGS=-static-pie VERSION="$VERSION"; \
             sed 's/-lpgcommon/-lpgcommon_shlib/g; s/-lpgport/-lpgport_shlib/g')"; \
     fi; \
     unset POSTGRES VERSION; \
-    make -j"$(nproc)" forgo-auth-server forgo "$@" && \
-    strip build/bin/forgo-auth-server build/bin/forgo && \
+    make -j"$(nproc)" forgo-auth-server forgo-auth "$@" && \
+    strip build/bin/forgo-auth-server build/bin/forgo-auth && \
     mkdir /data
 
 # -- Runtime stage ------------------------------------------------------------
@@ -58,7 +58,7 @@ RUN set -- SQLITE=1 LDFLAGS=-static-pie VERSION="$VERSION"; \
 FROM scratch
 
 COPY --from=build /src/build/bin/forgo-auth-server /forgo-auth-server
-COPY --from=build /src/build/bin/forgo /forgo
+COPY --from=build /src/build/bin/forgo-auth /forgo-auth
 COPY --from=build /src/LICENSE /src/THIRD_PARTY_NOTICES.md /licenses/
 
 # Not root. /data is for what is kept, in a volume: a new one gets this owner
@@ -67,6 +67,6 @@ USER 65534:65534
 
 EXPOSE 8080
 
-HEALTHCHECK --interval=15s --timeout=5s CMD ["/forgo", "health"]
+HEALTHCHECK --interval=15s --timeout=5s CMD ["/forgo-auth", "health"]
 
 ENTRYPOINT ["/forgo-auth-server"]

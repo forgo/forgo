@@ -260,7 +260,7 @@ resource "aws_ecs_task_definition" "this" {
 
       healthCheck = {
         # The image has no shell and no wget
-        command     = ["CMD", "/forgo", "--server", "http://localhost:${var.forgo_auth_port}", "health"]
+        command     = ["CMD", "/forgo-auth", "--server", "http://localhost:${var.forgo_auth_port}", "health"]
         interval    = 15
         timeout     = 5
         retries     = 3

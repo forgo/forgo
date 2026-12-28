@@ -23,7 +23,7 @@ spec:
       containers:
         - name: forgo-auth-server
           # For a postgres:// store the one with -postgres at the end
-          image: ghcr.io/forgo/forgo-auth-server:v0.1.0
+          image: ghcr.io/forgo/forgo-auth-server:0.1.0
           args:
             - "--config"
             - "/etc/forgo-auth/config.json"

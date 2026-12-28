@@ -364,7 +364,7 @@ EOF
   dim ""
   dim "Try:"
   dim "  curl $BASE/api/v1/health"
-  dim "  forgo --server $BASE --token $ADMIN_TOKEN clients list"
+  dim "  forgo-auth --server $BASE --token $ADMIN_TOKEN clients list"
   dim ""
   dim "Tear down:"
   dim "  ./scripts/k8s-testbed.sh --down"

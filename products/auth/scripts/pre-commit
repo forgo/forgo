@@ -4,6 +4,8 @@
 # Uses Docker to run the exact same clang-format version as CI.
 # Install with: make install-hooks
 
+# Git runs it at the top of the repository, which has other projects too.
+cd products/auth 2>/dev/null || exit 0
 files=$(git diff --cached --name-only --diff-filter=ACMR -- '*.c' '*.h')
 [ -z "$files" ] && exit 0
 

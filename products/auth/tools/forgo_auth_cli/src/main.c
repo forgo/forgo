@@ -1,10 +1,10 @@
 /*
- * forgo — Unified CLI for forgo-auth-server.
+ * forgo-auth — Unified CLI for forgo-auth-server.
  *
  * Admin, device flow, and JWT decode in a single binary.
  *
  * Usage:
- *   forgo [--server URL] [--token TOKEN] <command> [args...]
+ *   forgo-auth [--server URL] [--token TOKEN] <command> [args...]
  *
  * Commands:
  *   health / ready / config reload         Server status
@@ -114,7 +114,7 @@ static int http_request(const char *method, const char *api_path,
   struct addrinfo hints = {.ai_family = AF_UNSPEC, .ai_socktype = SOCK_STREAM};
   struct addrinfo *res0;
   if (getaddrinfo(host, port_str, &hints, &res0) != 0) {
-    fprintf(stderr, "forgo: cannot resolve %s\n", host);
+    fprintf(stderr, "forgo-auth: cannot resolve %s\n", host);
     return -1;
   }
 
@@ -130,7 +130,7 @@ static int http_request(const char *method, const char *api_path,
   }
   freeaddrinfo(res0);
   if (sock < 0) {
-    fprintf(stderr, "forgo: cannot connect to %s:%d\n", host, port);
+    fprintf(stderr, "forgo-auth: cannot connect to %s:%d\n", host, port);
     return -1;
   }
 
@@ -263,7 +263,7 @@ static int http_post_form(const char *api_path, const char *form_body,
 
 static void print_result(int status, const char *resp) {
   if (status < 0) {
-    fprintf(stderr, "forgo: failed to connect to %s\n", g_server);
+    fprintf(stderr, "forgo-auth: failed to connect to %s\n", g_server);
     exit(1);
   }
   printf("%s\n", resp);
@@ -356,7 +356,7 @@ static void cmd_clients_add(int argc, char **argv) {
       domain = argv[++i];
   }
   if (!id) {
-    fprintf(stderr, "Usage: forgo clients add --id <id> --domain <d> "
+    fprintf(stderr, "Usage: forgo-auth clients add --id <id> --domain <d> "
                     "[--secret <s>] [--redirect <uri>]\n");
     exit(1);
   }
@@ -412,7 +412,7 @@ static void cmd_domains_add(int argc, char **argv) {
       audience = argv[++i];
   }
   if (!id || !name) {
-    fprintf(stderr, "Usage: forgo domains add --id <id> --name <name> "
+    fprintf(stderr, "Usage: forgo-auth domains add --id <id> --name <name> "
                     "[--audience <url>]\n");
     exit(1);
   }
@@ -445,7 +445,7 @@ static void cmd_scopes_list(int argc, char **argv) {
     if (strcmp(argv[i], "--domain") == 0 && i + 1 < argc)
       domain = argv[++i];
   if (!domain) {
-    fprintf(stderr, "Usage: forgo scopes list --domain <domain_id>\n");
+    fprintf(stderr, "Usage: forgo-auth scopes list --domain <domain_id>\n");
     exit(1);
   }
   char path[256];
@@ -465,8 +465,9 @@ static void cmd_scopes_add(int argc, char **argv) {
       domain = argv[++i];
   }
   if (!name || !domain) {
-    fprintf(stderr,
-            "Usage: forgo scopes add --name <n> --domain <d> [--desc <d>]\n");
+    fprintf(
+        stderr,
+        "Usage: forgo-auth scopes add --name <n> --domain <d> [--desc <d>]\n");
     exit(1);
   }
   char body[512];
@@ -487,7 +488,8 @@ static void cmd_scopes_delete(int argc, char **argv) {
       domain = argv[++i];
   }
   if (!name || !domain) {
-    fprintf(stderr, "Usage: forgo scopes delete <name> --domain <domain_id>\n");
+    fprintf(stderr,
+            "Usage: forgo-auth scopes delete <name> --domain <domain_id>\n");
     exit(1);
   }
   char path[256];
@@ -504,7 +506,7 @@ static void cmd_roles_list(int argc, char **argv) {
     if (strcmp(argv[i], "--domain") == 0 && i + 1 < argc)
       domain = argv[++i];
   if (!domain) {
-    fprintf(stderr, "Usage: forgo roles list --domain <domain_id>\n");
+    fprintf(stderr, "Usage: forgo-auth roles list --domain <domain_id>\n");
     exit(1);
   }
   char path[256];
@@ -524,9 +526,8 @@ static void cmd_roles_add(int argc, char **argv) {
       domain = argv[++i];
   }
   if (!name || !domain) {
-    fprintf(
-        stderr,
-        "Usage: forgo roles add --name <n> --domain <d> --scopes \"s1 s2\"\n");
+    fprintf(stderr, "Usage: forgo-auth roles add --name <n> --domain <d> "
+                    "--scopes \"s1 s2\"\n");
     exit(1);
   }
 
@@ -573,7 +574,8 @@ static void cmd_roles_delete(int argc, char **argv) {
       domain = argv[++i];
   }
   if (!name || !domain) {
-    fprintf(stderr, "Usage: forgo roles delete <name> --domain <domain_id>\n");
+    fprintf(stderr,
+            "Usage: forgo-auth roles delete <name> --domain <domain_id>\n");
     exit(1);
   }
   char path[256];
@@ -916,7 +918,7 @@ static void cmd_device(int argc, char **argv) {
 static void usage(void) {
   fprintf(
       stderr,
-      "Usage: forgo [options] <command> [args...]\n"
+      "Usage: forgo-auth [options] <command> [args...]\n"
       "\n"
       "Commands:\n"
       "  health                                  Check server health\n"
@@ -978,7 +980,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[i], "--no-color") == 0)
       g_color = 0;
     else if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
-      fprintf(stderr, "forgo %s\n", FORGO_VERSION);
+      fprintf(stderr, "forgo-auth %s\n", FORGO_VERSION);
       return 0;
     } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
       usage();
@@ -1061,7 +1063,7 @@ int main(int argc, char **argv) {
   /* -- Token decode -- */
   else if (strcmp(cmd, "token") == 0) {
     if (!sub) {
-      fprintf(stderr, "Usage: forgo token <jwt>\n");
+      fprintf(stderr, "Usage: forgo-auth token <jwt>\n");
       return 1;
     }
     if (strcmp(sub, "-") == 0) {

@@ -1,6 +1,6 @@
 # forgo-auth-server — AWS ECS Fargate Terraform Module
 
-Deploys the forgo OAuth 2.0 authorization server on AWS ECS Fargate behind an
+Deploys the forgo-auth OAuth 2.0 authorization server on AWS ECS Fargate behind an
 Application Load Balancer with HTTPS.
 
 ## Architecture
@@ -26,8 +26,8 @@ CloudWatch Logs
   (ECR, Docker Hub, etc.). Build it with:
   ```
   docker build -f deploy/docker/Dockerfile --build-arg POSTGRES=1 -t forgo-auth-server:postgres .
-  docker tag forgo-auth-server:postgres 123456789012.dkr.ecr.us-east-1.amazonaws.com/forgo-auth-server:v1.0.0-postgres
-  docker push 123456789012.dkr.ecr.us-east-1.amazonaws.com/forgo-auth-server:v1.0.0-postgres
+  docker tag forgo-auth-server:postgres 123456789012.dkr.ecr.us-east-1.amazonaws.com/forgo-auth-server:1.0.0-postgres
+  docker push 123456789012.dkr.ecr.us-east-1.amazonaws.com/forgo-auth-server:1.0.0-postgres
   ```
 - Terraform >= 1.3 and the AWS provider ~> 5.0.
 
@@ -55,7 +55,7 @@ module "forgo_auth" {
   source = "./deploy/terraform/aws-ecs"
 
   name  = "forgo-auth"
-  image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/forgo-auth-server:v1.0.0-postgres"
+  image = "123456789012.dkr.ecr.us-east-1.amazonaws.com/forgo-auth-server:1.0.0-postgres"
 
   forgo_auth_issuer  = "https://auth.example.com"
   forgo_auth_workers = 2
@@ -132,6 +132,6 @@ resource "aws_route53_record" "auth" {
 
 - **Scaling**: Increase `desired_count` for horizontal scaling. The tasks
   share the database and the signing key.
-- **Resources**: The defaults (256 CPU / 512 MiB) are generous for forgo. The
+- **Resources**: The defaults (256 CPU / 512 MiB) are generous for forgo-auth. The
   binary is ~1.5 MB and idles at single-digit MiB of RSS. Scale up only if
   profiling shows you need it.

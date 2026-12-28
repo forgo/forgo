@@ -1,12 +1,12 @@
 # Reverse Proxy Examples
 
-forgo does not terminate TLS. In production, it must sit behind a TLS-terminating reverse proxy.
+forgo-auth does not terminate TLS. In production, it must sit behind a TLS-terminating reverse proxy.
 
 This is a deliberate design decision:
 
 - **Smaller attack surface** -- no TLS implementation in the server binary
 - **Simpler certificate management** -- handled by the proxy or a cloud load balancer
-- **Defense in depth** -- the proxy can add limits and access controls to forgo's own
+- **Defense in depth** -- the proxy can add limits and access controls to forgo-auth's own
 
 ## Configurations
 
@@ -47,7 +47,7 @@ Caddy will automatically obtain a TLS certificate from Let's Encrypt on first re
 
 ## Quick Start with Docker Compose
 
-To run forgo with nginx in Docker Compose, add a service to your `docker-compose.yml`:
+To run forgo-auth with nginx in Docker Compose, add a service to your `docker-compose.yml`:
 
 ```yaml
 services:

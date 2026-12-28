@@ -5,15 +5,15 @@
 # source: on a Mac, and if there is no release.
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/forgo/forgo-auth/main/install.sh | sh
-#   curl -fsSL ... | sh -s -- --prefix /opt/forgo
-#   curl -fsSL ... | sh -s -- --version v0.1.0 --server-only
+#   curl -fsSL https://raw.githubusercontent.com/forgo/forgo/main/products/auth/install.sh | sh
+#   curl -fsSL ... | sh -s -- --prefix /opt/forgo-auth
+#   curl -fsSL ... | sh -s -- --version 0.1.0 --server-only
 #
 # Options:
 #   --prefix DIR       Install directory (default: /usr/local/bin)
-#   --version TAG      GitHub release tag (default: latest)
+#   --version VERSION  A release, such as 0.1.0 (default: latest)
 #   --server-only      Only install forgo-auth-server
-#   --cli-only         Only install forgo CLI
+#   --cli-only         Only install the forgo-auth CLI
 #   --from-source      Build from source instead of downloading
 #   --help             Show this help
 
@@ -26,14 +26,17 @@ VERSION="latest"
 SERVER_ONLY=0
 CLI_ONLY=0
 FROM_SOURCE=0
-REPO="forgo/forgo-auth"
+REPO="forgo/forgo"
+# The repository has other projects too: this one's directory and tags
+PROJECT_DIR="products/auth"
+TAG_PREFIX="auth@"
 
 # ── Parse arguments ──────────────────────────────────────────────────────────
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --prefix)      PREFIX="${2:?--prefix needs a directory}"; shift 2 ;;
-    --version)     VERSION="${2:?--version needs a tag}"; shift 2 ;;
+    --version)     VERSION="${2:?--version needs a version}"; shift 2 ;;
     --server-only) SERVER_ONLY=1; shift ;;
     --cli-only)    CLI_ONLY=1; shift ;;
     --from-source) FROM_SOURCE=1; shift ;;
@@ -44,6 +47,9 @@ while [ $# -gt 0 ]; do
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
 done
+
+# auth@1.2.3 is the tag of 1.2.3
+VERSION="${VERSION#"$TAG_PREFIX"}"
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -99,18 +105,18 @@ build_from_source() {
     need_cmd git
     CLONE="$(mktemp -d)"
     trap 'rm -rf "$CLONE"' EXIT
-    info "Cloning forgo-auth..."
-    if [ "$VERSION" = "latest" ]; then
-      git clone --depth 1 "https://github.com/${REPO}.git" "$CLONE/forgo-auth"
-    else
-      git clone --depth 1 --branch "$VERSION" "https://github.com/${REPO}.git" "$CLONE/forgo-auth"
-    fi
-    SRCDIR="$CLONE/forgo-auth"
+    info "Cloning ${REPO} (only ${PROJECT_DIR})..."
+    REF="main"
+    [ "$VERSION" = "latest" ] || REF="${TAG_PREFIX}${VERSION}"
+    git clone --depth 1 --filter=blob:none --sparse --branch "$REF" \
+      "https://github.com/${REPO}.git" "$CLONE/forgo"
+    git -C "$CLONE/forgo" sparse-checkout set "$PROJECT_DIR"
+    SRCDIR="$CLONE/forgo/$PROJECT_DIR"
   fi
 
   # With SQLite, as in the releases. A pipe would hide that make failed
-  TARGETS="forgo-auth-server forgo"
-  [ "$CLI_ONLY" = "1" ] && TARGETS="forgo"
+  TARGETS="forgo-auth-server forgo-auth"
+  [ "$CLI_ONLY" = "1" ] && TARGETS="forgo-auth"
   [ "$SERVER_ONLY" = "1" ] && TARGETS="forgo-auth-server"
   # shellcheck disable=SC2086
   make -C "$SRCDIR" SQLITE=1 $TARGETS
@@ -118,6 +124,28 @@ build_from_source() {
   mkdir -p "$PREFIX"
   for name in $TARGETS; do
     put_binary "$name" "$SRCDIR/build/bin/$name"
+  done
+}
+
+# ── Find the latest release ──────────────────────────────────────────────────
+
+# The highest version among this project's releases, without release
+# candidates (1.2.3-rc.1). GitHub's own "latest" may be another project's.
+latest_version() {
+  page=1
+  while [ "$page" -le 10 ]; do
+    RELEASES="$(curl -fsSL --proto '=https' --tlsv1.2 \
+      "https://api.github.com/repos/${REPO}/releases?per_page=100&page=$page" 2>/dev/null)" || return 0
+    FOUND="$(printf '%s\n' "$RELEASES" | tr ',' '\n' \
+      | sed -n "s/.*\"tag_name\": *\"${TAG_PREFIX}\([0-9]*\.[0-9]*\.[0-9]*\)\".*/\1/p" \
+      | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)"
+    if [ -n "$FOUND" ]; then
+      echo "$FOUND"
+      return 0
+    fi
+    # The last page
+    case "$RELEASES" in *'"tag_name"'*) ;; *) return 0 ;; esac
+    page=$((page + 1))
   done
 }
 
@@ -129,21 +157,20 @@ download_release() {
   # Resolve version
   if [ "$VERSION" = "latest" ]; then
     info "Fetching latest release..."
-    VERSION_TAG=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null \
-      | grep '"tag_name"' | head -1 | sed 's/.*"tag_name"[^"]*"\([^"]*\)".*/\1/')
-    if [ -z "$VERSION_TAG" ]; then
+    RELEASE="$(latest_version)"
+    if [ -z "$RELEASE" ]; then
       dim "No releases found — falling back to source build"
       FROM_SOURCE=1
       build_from_source
       return
     fi
   else
-    VERSION_TAG="$VERSION"
+    RELEASE="$VERSION"
   fi
 
-  info "Installing forgo-auth $VERSION_TAG ($PLATFORM)"
+  info "Installing forgo-auth $RELEASE ($PLATFORM)"
 
-  BASE_URL="https://github.com/${REPO}/releases/download/${VERSION_TAG}"
+  BASE_URL="https://github.com/${REPO}/releases/download/${TAG_PREFIX}${RELEASE}"
   DOWNLOADS="$(mktemp -d)"
   trap 'rm -rf "$DOWNLOADS"' EXIT
 
@@ -154,10 +181,10 @@ download_release() {
 
   # All are checked before any is installed
   [ "$CLI_ONLY" = "1" ] || get_binary forgo-auth-server
-  [ "$SERVER_ONLY" = "1" ] || get_binary forgo
+  [ "$SERVER_ONLY" = "1" ] || get_binary forgo-auth
   mkdir -p "$PREFIX"
   [ "$CLI_ONLY" = "1" ] || put_binary forgo-auth-server "$DOWNLOADS/forgo-auth-server-${PLATFORM}"
-  [ "$SERVER_ONLY" = "1" ] || put_binary forgo "$DOWNLOADS/forgo-${PLATFORM}"
+  [ "$SERVER_ONLY" = "1" ] || put_binary forgo-auth "$DOWNLOADS/forgo-auth-${PLATFORM}"
   dim "Licenses of what is in them: $BASE_URL/THIRD_PARTY_NOTICES.md"
 }
 
@@ -221,7 +248,7 @@ main() {
 
   echo ""
   info "Done!"
-  dim "Run 'forgo --help' to get started"
+  dim "Run 'forgo-auth --help' to get started"
   if [ "$CLI_ONLY" != "1" ]; then
     dim "Run 'forgo-auth-server --help' for server options"
   fi

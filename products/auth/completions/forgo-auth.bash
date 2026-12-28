@@ -1,7 +1,7 @@
-# Bash completion for forgo
+# Bash completion for forgo-auth
 # Source this file or place it in /etc/bash_completion.d/
 
-_forgo() {
+_forgo_auth() {
     local cur prev words cword
     _init_completion || return
 
@@ -132,4 +132,4 @@ _forgo() {
     esac
 }
 
-complete -F _forgo forgo
+complete -F _forgo_auth forgo-auth

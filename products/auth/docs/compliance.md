@@ -12,7 +12,7 @@ Reference: [OWASP Application Security Verification Standard v4.0](https://owasp
 
 | Req | Description | Status | How |
 |-----|-------------|--------|-----|
-| V2.1.1 | Set password length and complexity requirements | N/A | forgo uses TOTP-based authentication, not passwords. User identity is established via TOTP authenticator apps. |
+| V2.1.1 | Set password length and complexity requirements | N/A | forgo-auth uses TOTP-based authentication, not passwords. User identity is established via TOTP authenticator apps. |
 | V2.2.1 | Anti-automation controls on authentication | Met | Per-IP token bucket rate limiter (100 req/min) on all endpoints. Failed logins lock out the place they come from, for longer each time. |
 | V2.2.2 | Weak authenticator resistance (brute force) | Met | Rate limiting on all endpoints. TOTP replay prevention (same code cannot be reused within the same time step). Failed logins are counted per known browser, per network and in total, with growing locks. |
 | V2.2.3 | Use of strong authentication mechanisms | Met | TOTP (RFC 6238) via authenticator apps. No password-based authentication exposed. |
@@ -72,7 +72,7 @@ Reference: [OWASP Application Security Verification Standard v4.0](https://owasp
 
 | Req | Description | Status | How |
 |-----|-------------|--------|-----|
-| V9.1.1 | TLS used for all connections | Operator responsibility | forgo does not terminate TLS. Operator must deploy a TLS-terminating reverse proxy. When `secure_cookies` is enabled, the server emits `Strict-Transport-Security: max-age=31536000; includeSubDomains`. |
+| V9.1.1 | TLS used for all connections | Operator responsibility | forgo-auth does not terminate TLS. Operator must deploy a TLS-terminating reverse proxy. When `secure_cookies` is enabled, the server emits `Strict-Transport-Security: max-age=31536000; includeSubDomains`. |
 | V9.1.2 | Trusted TLS certificates | Operator responsibility | Certificate management is handled by the reverse proxy. |
 | V9.1.3 | Strong TLS configuration | Operator responsibility | TLS version and cipher suite selection is handled by the reverse proxy. |
 
@@ -95,7 +95,7 @@ Reference: AICPA Trust Service Criteria (TSC) for SOC 2
 
 | Control area | forgo-auth-server provides | Operator provides |
 |-------------|---------------------------|-------------------|
-| Access authentication | TOTP-based user authentication. Client credentials grant for service-to-service. | Network-level access control to the forgo instance. |
+| Access authentication | TOTP-based user authentication. Client credentials grant for service-to-service. | Network-level access control to the forgo-auth instance. |
 | Authorization | Role-based access control (RBAC) with domain-scoped roles and scopes. Token audience binding (JWT `aud` claim). | Authorization policies in consuming applications. |
 | Admin access | Bearer token + session cookie authentication for admin API. Constant-time token comparison. | Admin token generation, distribution, and rotation schedule. |
 | Principle of least privilege | Clients have explicitly configured `allowed_scopes`. Users get only the scopes that their roles in the client's domain give: its `default_role`, and those an admin gave them. | Defining appropriate scope and role granularity. |
@@ -139,7 +139,7 @@ Reference: ISO/IEC 27001:2022 Annex A
 
 | Control | Description | forgo-auth-server | Operator responsibility |
 |---------|-------------|-------------------|------------------------|
-| A.9.1.1 | Access control policy | Domain-scoped RBAC with configurable scopes, roles, and client permissions. A default role for each domain. | Defining the access control policy and mapping it to forgo domains, scopes, and roles. |
+| A.9.1.1 | Access control policy | Domain-scoped RBAC with configurable scopes, roles, and client permissions. A default role for each domain. | Defining the access control policy and mapping it to forgo-auth domains, scopes, and roles. |
 | A.9.1.2 | Access to networks and network services | Rate limiting (per-IP token bucket). CORS restrictions. Admin endpoints require authentication. | Network segmentation, firewall rules, VPN for admin access. |
 | A.9.2.1 | User registration and de-registration | Admin-controlled user creation via API or invite links. User deletion via admin API. Username reservation and blocking. | User lifecycle management processes. |
 | A.9.2.2 | User access provisioning | Role assignment via admin API (`/api/v1/users/:id/roles`). Per-domain role scoping. | Role assignment approval workflow. |

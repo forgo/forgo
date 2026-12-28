@@ -1,8 +1,8 @@
-#compdef forgo
-# Zsh completion for forgo
+#compdef forgo-auth
+# Zsh completion for forgo-auth
 # Place this file in a directory listed in $fpath, or source it directly.
 
-_forgo_clients() {
+_forgo_auth_clients() {
     local -a subcmds
     subcmds=(
         'list:List all clients'
@@ -13,7 +13,7 @@ _forgo_clients() {
     _describe -t subcmds 'clients subcommand' subcmds
 }
 
-_forgo_domains() {
+_forgo_auth_domains() {
     local -a subcmds
     subcmds=(
         'list:List all domains'
@@ -24,7 +24,7 @@ _forgo_domains() {
     _describe -t subcmds 'domains subcommand' subcmds
 }
 
-_forgo_scopes() {
+_forgo_auth_scopes() {
     local -a subcmds
     subcmds=(
         'list:List scopes in a domain'
@@ -34,7 +34,7 @@ _forgo_scopes() {
     _describe -t subcmds 'scopes subcommand' subcmds
 }
 
-_forgo_roles() {
+_forgo_auth_roles() {
     local -a subcmds
     subcmds=(
         'list:List roles in a domain'
@@ -44,7 +44,7 @@ _forgo_roles() {
     _describe -t subcmds 'roles subcommand' subcmds
 }
 
-_forgo() {
+_forgo_auth() {
     local context state state_descr line
     typeset -A opt_args
 
@@ -71,14 +71,14 @@ _forgo() {
                 'token:Decode and inspect JWT'
                 'device:Device authorization flow'
             )
-            _describe -t commands 'forgo command' commands
+            _describe -t commands 'forgo-auth command' commands
             ;;
         args)
             case ${line[1]} in
                 clients)
                     local curcontext="$curcontext"
                     _arguments -C \
-                        '1:subcommand:_forgo_clients' \
+                        '1:subcommand:_forgo_auth_clients' \
                         '*::subarg:->clients_sub'
                     case $state in
                         clients_sub)
@@ -103,7 +103,7 @@ _forgo() {
                 domains)
                     local curcontext="$curcontext"
                     _arguments -C \
-                        '1:subcommand:_forgo_domains' \
+                        '1:subcommand:_forgo_auth_domains' \
                         '*::subarg:->domains_sub'
                     case $state in
                         domains_sub)
@@ -127,7 +127,7 @@ _forgo() {
                 scopes)
                     local curcontext="$curcontext"
                     _arguments -C \
-                        '1:subcommand:_forgo_scopes' \
+                        '1:subcommand:_forgo_auth_scopes' \
                         '*::subarg:->scopes_sub'
                     case $state in
                         scopes_sub)
@@ -154,7 +154,7 @@ _forgo() {
                 roles)
                     local curcontext="$curcontext"
                     _arguments -C \
-                        '1:subcommand:_forgo_roles' \
+                        '1:subcommand:_forgo_auth_roles' \
                         '*::subarg:->roles_sub'
                     case $state in
                         roles_sub)
@@ -199,4 +199,4 @@ _forgo() {
     esac
 }
 
-_forgo "$@"
+_forgo_auth "$@"

@@ -25,7 +25,7 @@ I'll answer as soon as I can. Credit will be given in release notes unless you r
 
 ## Security Design
 
-forgo makes deliberate choices to minimize attack surface and maximize correctness.
+forgo-auth makes deliberate choices to minimize attack surface and maximize correctness.
 
 ### Ed25519 (EdDSA) over RSA
 
@@ -86,7 +86,7 @@ Authorization codes, device codes and refresh tokens are random values kept in t
 
 ### No Built-in TLS
 
-forgo does **not** terminate TLS. TLS is delegated to a reverse proxy (nginx, Caddy, a cloud load balancer, etc.). This is a deliberate design choice:
+forgo-auth does **not** terminate TLS. TLS is delegated to a reverse proxy (nginx, Caddy, a cloud load balancer, etc.). This is a deliberate design choice:
 
 - Eliminates TLS implementation bugs from the server binary
 - Allows the proxy to handle TLS certificate rotation, OCSP stapling, and protocol negotiation
@@ -97,11 +97,11 @@ See [`examples/reverse-proxy/`](examples/reverse-proxy/) for production-ready co
 
 ### Secret Rotation
 
-forgo supports zero-downtime rotation of all application-level secrets. This is separate from TLS certificate rotation, which is handled by your reverse proxy.
+forgo-auth supports zero-downtime rotation of all application-level secrets. This is separate from TLS certificate rotation, which is handled by your reverse proxy.
 
 #### Signing Key Rotation
 
-forgo maintains a signing key ring (max 4 keys). At any time, one key is **active** (used for signing new tokens) and others are **verify-only** (used to validate tokens signed before the rotation).
+forgo-auth maintains a signing key ring (max 4 keys). At any time, one key is **active** (used for signing new tokens) and others are **verify-only** (used to validate tokens signed before the rotation).
 
 - `POST /api/v1/keys/signing/rotate` — generates a new Ed25519 key pair, makes it active, and demotes the previous active key to verify-only
 - `POST /api/v1/keys/signing/:kid/retire` — removes a verify-only key and deletes its private part. It never comes back
@@ -176,19 +176,19 @@ A request whose length isn't certain (`Transfer-Encoding`, two lengths, malforme
 
 ## Known Limitations
 
-- **No built-in TLS** — forgo delegates TLS to a reverse proxy (nginx, Caddy, cloud LB). See [`examples/reverse-proxy/`](examples/reverse-proxy/).
-- **Minimal OIDC** — forgo issues `id_token` when the `openid` scope is requested and exposes a `/oauth/userinfo` endpoint, but does not implement full OIDC discovery or dynamic client registration.
+- **No built-in TLS** — forgo-auth delegates TLS to a reverse proxy (nginx, Caddy, cloud LB). See [`examples/reverse-proxy/`](examples/reverse-proxy/).
+- **Minimal OIDC** — forgo-auth issues `id_token` when the `openid` scope is requested and exposes a `/oauth/userinfo` endpoint, but does not implement full OIDC discovery or dynamic client registration.
 - **Single signing algorithm** — Ed25519 (EdDSA) only. RSA and ECDSA are intentionally unsupported to minimize code and attack surface.
 
 ## Hardening Recommendations
 
 ### Reverse Proxy
 
-Always deploy forgo behind a TLS-terminating reverse proxy in production. See [`examples/reverse-proxy/`](examples/reverse-proxy/).
+Always deploy forgo-auth behind a TLS-terminating reverse proxy in production. See [`examples/reverse-proxy/`](examples/reverse-proxy/).
 
 ### Network
 
-- Bind forgo to `127.0.0.1` or a private network interface; never expose port 8080 directly to the internet.
+- Bind forgo-auth to `127.0.0.1` or a private network interface; never expose port 8080 directly to the internet.
 - Place the admin API (`/admin/*`) behind additional network-level access controls or restrict it to internal networks.
 
 ### Configuration
@@ -204,7 +204,7 @@ Always deploy forgo behind a TLS-terminating reverse proxy in production. See [`
 
 - Use PostgreSQL or SQLite with WAL mode for production persistence.
 - Encrypt the database volume at rest.
-- Restrict database file permissions to the forgo process user.
+- Restrict database file permissions to the forgo-auth process user.
 
 ### Monitoring
 

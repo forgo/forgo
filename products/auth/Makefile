@@ -39,8 +39,11 @@ CFLAGS += $(HARDEN_CFLAGS)
 # of the above
 CFLAGS += $(EXTRA_CFLAGS)
 
-# Version (from git tag or default)
-VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
+# Version: from this product's own tags (auth@1.2.3), or else the commit. Only
+# changes in this directory make it dirty: the repository has other projects.
+VERSION := $(shell v=$$(git describe --tags --always --match 'auth@*' 2>/dev/null) || v=dev; \
+	[ "$$v" = dev ] || git diff --quiet HEAD -- . 2>/dev/null || v=$$v-dirty; \
+	echo "$$v" | sed 's/^auth@//')
 
 # Release flags (default)
 RELEASE_CFLAGS := -O3 -DNDEBUG -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2
@@ -61,7 +64,7 @@ LIBS := forgo_auth_admin forgo_auth_records forgo_auth_vault forgo_auth_keyring 
 
 # -- Tools --------------------------------------------------------------------
 
-TOOLS := forgo-auth-server forgo
+TOOLS := forgo-auth-server forgo-auth
 
 # -- Derived paths ------------------------------------------------------------
 
@@ -103,11 +106,11 @@ all: libs $(TOOLS)
 
 # Install binaries to PREFIX (default: /usr/local/bin)
 PREFIX ?= /usr/local/bin
-install: forgo-auth-server forgo
+install: forgo-auth-server forgo-auth
 	@mkdir -p $(PREFIX)
 	cp $(BUILD)/bin/forgo-auth-server $(PREFIX)/forgo-auth-server
-	cp $(BUILD)/bin/forgo $(PREFIX)/forgo
-	@echo "Installed forgo-auth-server and forgo to $(PREFIX)"
+	cp $(BUILD)/bin/forgo-auth $(PREFIX)/forgo-auth
+	@echo "Installed forgo-auth-server and forgo-auth to $(PREFIX)"
 
 debug: CFLAGS += $(DEBUG_CFLAGS)
 debug: RELEASE_CFLAGS :=
@@ -296,13 +299,13 @@ $(BUILD)/bin/forgo-auth-server: $(TOOLS_DIR)/forgo_auth_server/src/main.c $(LIB_
 		$< $(LIB_ARCHIVES) $(STORE_LDFLAGS) $(SODIUM_LIBS) $(HARDEN_LDFLAGS) $(LDFLAGS) \
 		-o $@
 
-# forgo (unified CLI — admin + device flow + JWT decode)
-forgo: $(BUILD)/bin/forgo
+# forgo-auth (unified CLI — admin + device flow + JWT decode)
+forgo-auth: $(BUILD)/bin/forgo-auth
 
 FORGO_CLI_LIBS := $(BUILD)/lib/libforgo_qr.a $(BUILD)/lib/libforgo_auth_util.a \
 	$(BUILD)/lib/libforgo_crypto.a $(BUILD)/lib/libforgo_json.a $(BUILD)/lib/libforgo_base64url.a
 
-$(BUILD)/bin/forgo: $(TOOLS_DIR)/forgo-cli/src/main.c $(FORGO_CLI_LIBS)
+$(BUILD)/bin/forgo-auth: $(TOOLS_DIR)/forgo_auth_cli/src/main.c $(FORGO_CLI_LIBS)
 	@mkdir -p $(BUILD)/bin
 	$(CC) $(CFLAGS) $(RELEASE_CFLAGS) $(VERSION_CFLAGS) \
 		-I$(LIBS_DIR)/forgo_qr/include $(UTIL_INC) $(CRYPTO_INC) $(JSON_INC) $(BASE64URL_INC) \
@@ -489,7 +492,7 @@ demo: forgo-auth-server
 	@chmod +x scripts/demo.sh scripts/seed.sh
 	@./scripts/demo.sh
 
-# Seed example data into a running forgo instance
+# Seed example data into a running instance
 seed:
 	@chmod +x scripts/seed.sh
 	@./scripts/seed.sh $(SERVER) $(TOKEN)
@@ -510,9 +513,13 @@ k8s-down:
 # -- Git hooks ----------------------------------------------------------------
 
 install-hooks:
-	@cp scripts/pre-commit .git/hooks/pre-commit
-	@chmod +x .git/hooks/pre-commit
-	@echo "Installed pre-commit hook."
+	@hook="$$(git rev-parse --git-path hooks)/pre-commit"; \
+	if [ -e "$$hook" ] && ! cmp -s scripts/pre-commit "$$hook"; then \
+		echo "There is another hook at $$hook: not replaced"; exit 1; \
+	fi; \
+	mkdir -p "$$(dirname "$$hook")" && \
+	cp scripts/pre-commit "$$hook" && chmod +x "$$hook" && \
+	echo "Installed pre-commit hook."
 
 # -- Dev server (zero-config) -------------------------------------------------
 
@@ -600,13 +607,13 @@ help:
 	@echo "  make debug            Build everything (debug + sanitizers)"
 	@echo "  make libs             Build all libraries"
 	@echo "  make forgo-auth-server   Build the OAuth server"
-	@echo "  make forgo            Build the unified CLI"
+	@echo "  make forgo-auth       Build the unified CLI"
 	@echo "  make install          Install server + CLI to PREFIX (default: /usr/local/bin)"
 	@echo "  make clean            Remove all build artifacts"
 	@echo ""
 	@echo "Test targets:"
 	@echo "  make test             Unit + integration tests (memory backend)"
-	@echo "  make test-unit        Unit tests only (211 tests)"
+	@echo "  make test-unit        Unit tests only"
 	@echo "  make test-go          Go SDK tests (sdk/go/forgoverify)"
 	@echo "  make test-integration Integration smoke tests"
 	@echo "  make test-e2e         End-to-end flow tests (all OAuth grants; STORE=uri)"

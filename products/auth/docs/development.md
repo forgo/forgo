@@ -61,7 +61,7 @@ All three profiles mount `tools/forgo_auth_server/web/` into the container and u
 | Tool | Binary | Description |
 |------|--------|-------------|
 | `forgo-auth-server` | `build/bin/forgo-auth-server` | OAuth 2.0 server with embedded web UI |
-| `forgo` | `build/bin/forgo` | CLI — admin, device flow, JWT decode |
+| `forgo-auth` | `build/bin/forgo-auth` | CLI — admin, device flow, JWT decode |
 | `embed` | `build/tools/embed` | Build tool: embed files as C arrays |
 
 ## Scripts
@@ -134,14 +134,22 @@ Build rules are split across:
 
 ## CI/CD
 
-GitHub Actions runs on every push and PR:
+This directory is one project of the [forgo repository](../../../ARCHITECTURE.md). Its checks are in [`.github/workflows/auth.yaml`](../../../.github/workflows/auth.yaml), and run for every push and PR that can affect it:
 
 - **Build matrix**: gcc + clang on Ubuntu, memory + SQLite backends
 - **Format check**: `clang-format --dry-run --Werror`
 - **Unit tests**: with AddressSanitizer, on all three stores
 - **Integration tests**: against a running server: every grant, races, attacks, keys, roles, logins
-- **Docker**: images to `ghcr.io/forgo/forgo-auth-server`, with and without PostgreSQL: `:edge` on main, `:v1.2.3` on tag push
-- **Release**: static binaries (linux-amd64 + arm64) on tag push
+- **Go SDK**: its tests
+- **Docker**: both images, with and without PostgreSQL, are built, started and asked for a page with all it loads
+
+## Releases
+
+The tag `auth@1.2.3` releases version 1.2.3, through [`.github/workflows/auth-release.yaml`](../../../.github/workflows/auth-release.yaml):
+
+1. Merge the version first: `appVersion` in `deploy/helm/forgo/Chart.yaml`, and the image in `deploy/k8s/deployment.yaml`. The workflow refuses a tag that differs from them.
+2. Push the tag `auth@1.2.3`. All checks run again. Then the images go to `ghcr.io/forgo/forgo-auth-server` as `:1.2.3` and `:1.2.3-postgres`, and the static binaries (linux-amd64 and arm64) to a GitHub release. Unless it is a release candidate, such as `1.2.3-rc.1`, the images are also `:latest` and `:latest-postgres`.
+3. The Go SDK has versions of its own. Go wants the directory in the tag: `products/auth/sdk/go/forgoverify/v1.2.3`.
 
 ## Make Targets Reference
 

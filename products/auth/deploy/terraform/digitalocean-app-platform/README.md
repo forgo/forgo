@@ -1,6 +1,6 @@
 # forgo-auth-server — DigitalOcean App Platform Terraform Module
 
-Deploys the forgo OAuth 2.0 authorization server on DigitalOcean App Platform
+Deploys the forgo-auth OAuth 2.0 authorization server on DigitalOcean App Platform
 with optional Managed PostgreSQL.
 
 ## Architecture
@@ -25,8 +25,8 @@ Managed PostgreSQL (optional)
   from App Platform (DOCR, Docker Hub, or GHCR). Build it with:
   ```
   docker build -f deploy/docker/Dockerfile --build-arg POSTGRES=1 -t forgo-auth-server:postgres .
-  docker tag forgo-auth-server:postgres registry.digitalocean.com/YOUR-REGISTRY/forgo-auth-server:v1.0.0-postgres
-  docker push registry.digitalocean.com/YOUR-REGISTRY/forgo-auth-server:v1.0.0-postgres
+  docker tag forgo-auth-server:postgres registry.digitalocean.com/YOUR-REGISTRY/forgo-auth-server:1.0.0-postgres
+  docker push registry.digitalocean.com/YOUR-REGISTRY/forgo-auth-server:1.0.0-postgres
   ```
 - Terraform >= 1.3 and the DigitalOcean provider ~> 2.0.
 - Export your DO token: `export DIGITALOCEAN_TOKEN="your-api-token"`
@@ -39,7 +39,7 @@ Managed PostgreSQL (optional)
 module "forgo_auth" {
   source = "./deploy/terraform/digitalocean-app-platform"
 
-  image_tag = "v1.0.0-postgres"
+  image_tag = "1.0.0-postgres"
 
   forgo_auth_issuer      = "https://forgo-auth-xxxxx.ondigitalocean.app"
   forgo_auth_admin_token = var.admin_token
@@ -52,7 +52,7 @@ module "forgo_auth" {
 module "forgo_auth" {
   source = "./deploy/terraform/digitalocean-app-platform"
 
-  image_tag = "v1.0.0-postgres"
+  image_tag = "1.0.0-postgres"
 
   forgo_auth_issuer      = "https://auth.example.com"
   forgo_auth_admin_token = var.admin_token
@@ -141,7 +141,7 @@ more than sufficient for most workloads. It runs one instance only: several need
 - **Rate limiting**: Set `FORGO_AUTH_TRUSTED_PROXIES` in `forgo_auth_extra_env`
   to the addresses that App Platform's requests come from, or all clients share
   one limit.
-- **Scaling**: Increase `instance_count` for horizontal scaling. forgo is
+- **Scaling**: Increase `instance_count` for horizontal scaling. forgo-auth is
   stateless with PostgreSQL, so scaling is straightforward.
 - **Domain**: After adding a custom domain, create a CNAME record pointing to
   the `app_url` output. App Platform provisions a Let's Encrypt certificate
