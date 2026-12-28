@@ -1194,6 +1194,71 @@ static void authorize_error(ForgoHttpCtx *ctx,
                    NULL);
 }
 
+/* An application as people see it: the name and icon of its domain, and what it
+   asks for in words, as HTML. can is NULL if it asks for nothing. */
+typedef struct {
+  char name[FORGO_AUTH_STORE_MAX_DOMAIN_NAME * 6];
+  char icon[FORGO_AUTH_STORE_MAX_URI * 6];
+  char *can;
+} AppShown;
+
+/* What a scope means if its domain has no description of it */
+static const char *scope_words(const char *scope) {
+  static const char *const WORDS[][2] = {
+      {"openid", "Know that it's you"},
+      {"profile", "See your name and username"},
+      {"email", "See your email address"},
+  };
+  for (size_t i = 0; i < sizeof(WORDS) / sizeof(WORDS[0]); i++)
+    if (strcmp(scope, WORDS[i][0]) == 0)
+      return WORDS[i][1];
+  return "";
+}
+
+static void show_app(const char *client_id, const char *scope, AppShown *a) {
+  const ForgoAuthStoreClient *c = g_store->ops->find_client(g_store, client_id);
+  char domain_id[FORGO_AUTH_STORE_MAX_ID] = "";
+  if (c)
+    snprintf(domain_id, sizeof(domain_id), "%s", c->domain_id);
+  const ForgoAuthStoreDomain *d =
+      domain_id[0] ? g_store->ops->find_domain(g_store, domain_id) : NULL;
+  html_escape(d && d->display_name[0] ? d->display_name : client_id, a->name,
+              sizeof(a->name));
+  html_escape(d ? d->icon_url : "", a->icon, sizeof(a->icon));
+
+  a->can = NULL;
+  size_t each = 6 * (FORGO_AUTH_STORE_MAX_DOMAIN_NAME +
+                     FORGO_AUTH_STORE_MAX_SCOPE_NAME) +
+                128,
+         many = 1, len = 0;
+  for (const char *p = scope; *p; p++)
+    many += *p == ' ';
+  if (!*scope || !(a->can = malloc(many * each + 1)))
+    return;
+  a->can[0] = '\0';
+  for (const char *p = scope; *p;) {
+    char name[FORGO_AUTH_STORE_MAX_SCOPE_NAME];
+    size_t n = strcspn(p, " ");
+    snprintf(name, sizeof(name), "%.*s", (int)n, p);
+    p += n + strspn(p + n, " ");
+    const char *words = "";
+    for (int i = 0; d && i < d->num_scopes; i++)
+      if (strcmp(d->scopes[i].name, name) == 0)
+        words = d->scopes[i].description;
+    if (!*words)
+      words = scope_words(name);
+    char esc_name[sizeof(name) * 6];
+    char esc_words[FORGO_AUTH_STORE_MAX_DOMAIN_NAME * 6];
+    html_escape(name, esc_name, sizeof(esc_name));
+    html_escape(words, esc_words, sizeof(esc_words));
+    len += (size_t)snprintf(
+        a->can + len, each,
+        "<li><forgo-icon name=\"check\"></forgo-icon><span>%s<small>%s"
+        "</small></span></li>",
+        *words ? esc_words : esc_name, *words ? esc_name : "");
+  }
+}
+
 static void handle_authorize_get(ForgoHttpCtx *ctx) {
   /* Check for user session -- redirect to login if not authenticated */
   const char *user_id = validate_user_session(ctx);
@@ -1238,17 +1303,22 @@ static void handle_authorize_get(ForgoHttpCtx *ctx) {
   html_escape(f.redirect_uri, esc_redirect, sizeof(esc_redirect));
   html_escape(f.state, esc_state, sizeof(esc_state));
   html_escape(f.nonce, esc_nonce, sizeof(esc_nonce));
+  AppShown app;
+  show_app(f.client_id, aresp.scope, &app);
 
   ForgoTplVar vars[] = {
       {"client_id", esc_client_id},
       {"scope", esc_scope},
-      {"scope_shown", aresp.scope[0] ? esc_scope : "(none)"},
+      {"app", app.name},
+      {"icon", app.icon},
+      {"can", app.can},
       {"redirect_uri", esc_redirect},
       {"state", esc_state},
       {"nonce", esc_nonce},
       {"code_challenge", f.code_challenge},
   };
-  send_page(ctx, 200, asset_authorize_html, vars, 7, NULL);
+  send_page(ctx, 200, asset_authorize_html, vars, 9, NULL);
+  free(app.can);
 }
 
 static void handle_authorize_post(ForgoHttpCtx *ctx) {
@@ -1500,13 +1570,15 @@ static void handle_device_approve(ForgoHttpCtx *ctx) {
     html_escape(client_id, esc_client, sizeof(esc_client));
     html_escape(scope, esc_scope, sizeof(esc_scope));
     html_escape(user_code, esc_code, sizeof(esc_code));
+    AppShown app;
+    show_app(client_id, scope, &app);
     ForgoTplVar vars[] = {
-        {"client_id", esc_client},
-        {"scope", esc_scope},
-        {"scope_shown", scope[0] ? esc_scope : "(none)"},
-        {"user_code", esc_code},
+        {"client_id", esc_client}, {"scope", esc_scope},
+        {"app", app.name},         {"icon", app.icon},
+        {"can", app.can},          {"user_code", esc_code},
     };
-    send_page(ctx, 200, asset_device_confirm_html, vars, 4, NULL);
+    send_page(ctx, 200, asset_device_confirm_html, vars, 6, NULL);
+    free(app.can);
     return;
   }
 
@@ -1979,6 +2051,26 @@ static int create_user_session_ttl(const char *user_id, const char *auth_method,
 /*  User Login Handler                                                       */
 /* ========================================================================= */
 
+/* The first page of a login. If an application sent them, it says which. */
+static void login_page(ForgoHttpCtx *ctx, const char *return_to,
+                       const char *error) {
+  static const char AUTHORIZE[] = "/oauth/authorize?";
+  AppShown app = {0};
+  if (strncmp(return_to, AUTHORIZE, sizeof(AUTHORIZE) - 1) == 0) {
+    ForgoHttpCtx from = {.query = return_to + sizeof(AUTHORIZE) - 1};
+    const char *client_id = forgo_http_query(&from, "client_id");
+    if (client_id && g_store->ops->find_client(g_store, client_id))
+      show_app(client_id, "", &app);
+  }
+  char esc_return_to[RETURN_TO_MAX * 6];
+  html_escape(return_to, esc_return_to, sizeof(esc_return_to));
+  ForgoTplVar vars[] = {{"return_to", esc_return_to},
+                        {"error", error},
+                        {"app", app.name},
+                        {"icon", app.icon}};
+  send_page(ctx, 200, asset_user_login_html, vars, 4, NULL);
+}
+
 static void handle_login_get(ForgoHttpCtx *ctx) {
   char return_to[RETURN_TO_MAX], hint[128];
   const char *v;
@@ -2011,10 +2103,7 @@ static void handle_login_get(ForgoHttpCtx *ctx) {
     }
   }
 
-  char esc_return_to[RETURN_TO_MAX * 6];
-  html_escape(return_to, esc_return_to, sizeof(esc_return_to));
-  ForgoTplVar vars[] = {{"return_to", esc_return_to}, {"error", NULL}};
-  send_page(ctx, 200, asset_user_login_html, vars, 2, NULL);
+  login_page(ctx, return_to, NULL);
 }
 
 /* What is wrong with a form, over it */
@@ -2025,10 +2114,7 @@ static void login_error(ForgoHttpCtx *ctx, const char *return_to,
                         const char *msg) {
   char err[512];
   snprintf(err, sizeof(err), ALERT("%s"), msg);
-  char esc_return_to[RETURN_TO_MAX * 6];
-  html_escape(return_to, esc_return_to, sizeof(esc_return_to));
-  ForgoTplVar vars[] = {{"return_to", esc_return_to}, {"error", err}};
-  send_page(ctx, 200, asset_user_login_html, vars, 2, NULL);
+  login_page(ctx, return_to, err);
 }
 
 /* Send an email OTP and show the code entry form, or for the script of the
@@ -6210,13 +6296,8 @@ int main(int argc, char **argv) {
     /* CSP policy notes:
      *   script-src 'self'  — No inline scripts, no eval. All JS via external
      *                        modules. This is the critical XSS defense.
-     *   style-src 'self' 'unsafe-inline' — External stylesheets + inline style
-     *                        attributes (style="..."). Inline style attributes
-     *                        are NOT an XSS vector (they cannot execute code).
-     *                        The CSP spec (W3C Level 3, §8.3) distinguishes
-     *                        style injection from script injection for this
-     *                        reason. Needed because HTML templates use inline
-     *                        styles for layout (flex, width, margin-top, etc.).
+     *   style-src 'self'   — No inline styles either: an injected one can hide or
+     *                        cover things, and read what is typed.
      *   img-src data: https: — Icons in stylesheets, and those of domains.
      *   No form-action: browsers apply it to the redirect after a consent.
      *   See: https://www.w3.org/TR/CSP3/#directive-style-src */
@@ -6225,7 +6306,7 @@ int main(int argc, char **argv) {
              "X-Content-Type-Options: nosniff\r\n"
              "X-Frame-Options: DENY\r\n"
              "Content-Security-Policy: default-src 'self'; script-src 'self'; "
-             "style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; "
+             "style-src 'self'; img-src 'self' data: https:; "
              "base-uri 'none'; frame-ancestors 'none'\r\n"
              "%s%s",
              hsts, admin_cors);
@@ -6244,7 +6325,7 @@ int main(int argc, char **argv) {
              "X-Content-Type-Options: nosniff\r\n"
              "X-Frame-Options: DENY\r\n"
              "Content-Security-Policy: default-src 'self'; script-src 'self'; "
-             "style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; "
+             "style-src 'self'; img-src 'self' data: https:; "
              "base-uri 'none'; frame-ancestors 'none'\r\n"
              "%s"
              "Access-Control-Allow-Origin: *\r\n"

@@ -23,20 +23,26 @@ code { font-family: var(--forgo-font-mono); overflow-wrap: anywhere; }
   margin-inline: auto;
   padding-block: clamp(var(--forgo-space-6), 12vh, 120px) var(--forgo-space-8);
 }
-.page > header { display: grid; gap: var(--forgo-space-1); text-align: center; }
-.page > header p, .note { color: var(--forgo-fg-2); text-wrap: balance; }
+.page header { display: grid; justify-items: center; gap: var(--forgo-space-1); text-align: center; }
+.page header forgo-avatar { margin-bottom: var(--forgo-space-2); }
+.page header p, .note { color: var(--forgo-fg-2); text-wrap: balance; }
 .note { text-align: center; }
 
 form, .stack { display: grid; gap: var(--forgo-space-4); }
 .stack forgo-copy-button { justify-self: center; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: var(--forgo-space-3); }
 
-/* What is asked for, before saying yes or no */
-.facts { display: grid; gap: var(--forgo-space-3); margin: 0; }
-.facts dt { color: var(--forgo-fg-muted); font-size: var(--forgo-font-size-xs); }
-.facts dd { margin: 0; color: var(--forgo-fg); font-family: var(--forgo-font-mono); overflow-wrap: anywhere; }
+/* What an application may do, before saying yes or no */
+.can { display: grid; gap: var(--forgo-space-3); margin: var(--forgo-space-3) 0 0; padding: 0; list-style: none; }
+.can li { display: grid; grid-template-columns: auto 1fr; gap: var(--forgo-space-3); color: var(--forgo-fg); }
+.can forgo-icon { margin-top: 2px; color: var(--forgo-success); }
+.can small { display: block; font-family: var(--forgo-font-mono); }
+.where { margin-top: var(--forgo-space-4); padding-top: var(--forgo-space-4); border-top: 1px solid var(--forgo-border); font-size: var(--forgo-font-size-xs); }
+.code { font: var(--forgo-weight-strong) var(--forgo-font-size-xl) var(--forgo-font-mono); letter-spacing: .06em; }
+.page > header .code { color: var(--forgo-fg); }
 
 .qr { display: grid; place-items: center; }
+.qr svg { max-width: 100%; height: auto; }
 .qr svg { border-radius: var(--forgo-radius-panel); }
 .codes {
   margin: 0;

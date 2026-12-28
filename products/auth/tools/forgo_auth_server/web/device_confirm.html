@@ -7,15 +7,14 @@
 <body>
 <main class="page">
 <header>
+<forgo-avatar name="{{app}}" src="{{icon}}" shape="square" size="lg" aria-hidden="true"></forgo-avatar>
 <h1>Connect This Device?</h1>
-<p>Approve only if you started this yourself, on a device in front of you that shows the code below. It will have access to your account.</p>
+<p>Approve only if you started this yourself, on a device in front of you that shows this code.</p>
+<p class="code">{{user_code}}</p>
 </header>
 <forgo-card>
-<dl class="facts">
-<div><dt>Code</dt><dd>{{user_code}}</dd></div>
-<div><dt>Client</dt><dd>{{client_id}}</dd></div>
-<div><dt>Scope</dt><dd>{{scope_shown}}</dd></div>
-</dl>
+<h2>{{app}} will be able to</h2>
+{{#if can}}<ul class="can">{{can}}</ul>{{/if}}{{#unless can}}<p>Know that you have signed in.</p>{{/unless}}
 </forgo-card>
 <div class="actions">
 <form method="POST" action="/oauth/device">

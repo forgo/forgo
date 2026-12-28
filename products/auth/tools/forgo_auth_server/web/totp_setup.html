@@ -8,23 +8,34 @@
 </head>
 <body>
 <main class="page">
-<header>
-<h1>Set Up Authenticator</h1>
-<p>Scan this with your authenticator app (Google Authenticator, Authy, 1Password and others), then enter the 6-digit code it shows.</p>
-</header>
+<forgo-steps id="steps" current="1" size="sm" aria-label="Setting up"><forgo-step heading="Scan"></forgo-step><forgo-step heading="Confirm"></forgo-step><forgo-step heading="Save codes"></forgo-step></forgo-steps>
+<section class="stack" id="scan">
+<header><h1>Scan This Code</h1>
+<p>with an authenticator app, such as Google Authenticator, Authy or 1Password.</p></header>
+<forgo-card>
+<div class="stack">
+<div id="totp-qr" class="qr" data-otpauth="{{otpauth}}"></div>
+<p class="note"><a href="{{otpauth}}">Open it in an app on this device</a></p>
+<p class="note">Or enter it by hand:<br><code id="totp-key">{{totp_b32}}</code> <forgo-copy-button for="totp-key" label="Copy the key" size="sm"></forgo-copy-button></p>
+<forgo-button variant="solid" intent="accent" full-width type="button" id="scanned">I have scanned it</forgo-button>
+</div>
+</forgo-card>
+<p class="note">It is safer than codes by email, and works offline. <a href="{{skip_to}}">Skip for now</a></p>
+</section>
+<section class="stack" id="confirm" hidden>
+<header><h1>Enter Its Code</h1>
+<p>The app shows six digits, which change every half minute.</p></header>
 <forgo-card>
 <form method="POST" action="/account/totp/setup" autocomplete="off">
-<div id="totp-qr" class="qr" data-otpauth="{{otpauth}}"></div>
-<p class="note">Or enter it by hand: <code id="totp-key">{{totp_b32}}</code> <forgo-copy-button for="totp-key" label="Copy the key" size="sm"></forgo-copy-button></p>
 <input type="hidden" name="return_to" value="{{return_to}}">
-<forgo-form-field label="Authenticator code">
-<forgo-pin-input name="totp_code" id="totp_code" group="3" autocomplete="off" required></forgo-pin-input>
+<forgo-form-field label="Code from the app">
+<forgo-pin-input name="totp_code" id="totp_code" group="3" autocomplete="off" required auto-submit></forgo-pin-input>
 </forgo-form-field>
-<forgo-button variant="solid" intent="accent" full-width>Complete Setup</forgo-button>
+<forgo-button variant="solid" intent="accent" full-width>Confirm</forgo-button>
 </form>
 </forgo-card>
-<forgo-alert heading="Why set up an authenticator?">It is faster and safer than codes by email: it works offline, and still protects you if someone gets into your email.</forgo-alert>
-<p class="note"><a href="{{skip_to}}">Skip for now (continue with email codes)</a></p>
+<p class="note"><a href="#scan" id="again">Show the code to scan again</a></p>
+</section>
 </main>
 </body>
 </html>

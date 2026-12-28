@@ -1,21 +1,19 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<title>Authorize &middot; forgo</title>
+<title>{{app}} &middot; forgo</title>
 {{> partials/head.html}}
 </head>
 <body>
 <main class="page">
 <header>
-<h1>Authorization Request</h1>
-<p>An application is requesting access to your account.</p>
+<forgo-avatar name="{{app}}" src="{{icon}}" shape="square" size="lg" aria-hidden="true"></forgo-avatar>
+<h1>{{app}} wants to use your account</h1>
 </header>
 <forgo-card>
-<dl class="facts">
-<div><dt>Client</dt><dd>{{client_id}}</dd></div>
-<div><dt>Scope</dt><dd>{{scope_shown}}</dd></div>
-<div><dt>Redirect</dt><dd>{{redirect_uri}}</dd></div>
-</dl>
+{{#if can}}<h2>It will be able to</h2>
+<ul class="can">{{can}}</ul>{{/if}}{{#unless can}}<p>It only wants to know that you have signed in.</p>{{/unless}}
+<p class="where">You go back to <code>{{redirect_uri}}</code></p>
 </forgo-card>
 <div class="actions">
 <form method="POST" action="/oauth/authorize">

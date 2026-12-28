@@ -30,6 +30,8 @@ src/components/select/combo-helpers.js
 src/components/select/listbox.js
 src/components/select/select.js
 src/components/skeleton/skeleton.js
+src/components/steps/step.js
+src/components/steps/steps.js
 src/components/switch/switch.js
 src/components/table/cells.js
 src/components/table/column.js
@@ -66,6 +68,7 @@ src/shared/ids.js
 src/shared/initials.js
 src/shared/insets.js
 src/shared/kinds.js
+src/shared/link.js
 src/shared/list-keys.js
 src/shared/look.js
 src/shared/match.js

@@ -12,24 +12,10 @@
     return mql && mql.matches ? "light" : "dark";
   }
 
-  function apply(t) {
-    if (t === undefined) {
-      t = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
-    }
-    if (t === "light") document.documentElement.setAttribute("data-theme", "light");
-    else document.documentElement.removeAttribute("data-theme");
-
-    var btn = document.getElementById("theme-toggle-btn");
-    if (btn) {
-      var isLight = t === "light";
-      btn.textContent = isLight ? "Dark" : "Light";
-      btn.setAttribute("aria-label", isLight ? "Switch to dark theme" : "Switch to light theme");
-    }
-  }
+  function apply(t) { document.documentElement.setAttribute("data-theme", t); }
 
   function toggle() {
-    var isLight = document.documentElement.getAttribute("data-theme") === "light";
-    var next = isLight ? "dark" : "light";
+    var next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
     try { localStorage.setItem(KEY, next); } catch (e) { /* ignore */ }
     apply(next);
   }
@@ -45,5 +31,5 @@
     } catch (e) { /* Safari <14 lacks addEventListener on MQL */ }
   }
 
-  window.forgoTheme = { toggle: toggle, apply: apply };
+  window.forgoTheme = { toggle: toggle };
 })();

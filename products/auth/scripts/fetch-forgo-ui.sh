@@ -10,8 +10,8 @@
 # run `make ui-modules`.
 set -eu
 
-VERSION="0.4.0-rc.2"
-SHA256="826f2dd6008169b743883ef88adc7abff2d8ebaa8456ac27a0b296b63bb10d18"
+VERSION="0.4.0-rc.3"
+SHA256="1a42075c1163b313c5dd50e7c2c71d301542895335473d60c62f3ff9fa4848ab"
 URL="https://github.com/forgo/forgo-ui/releases/download/v$VERSION/forgo-ui-$VERSION.tgz"
 
 DEST="${1:?usage: fetch-forgo-ui.sh DEST}"

@@ -15,6 +15,7 @@ import sqlite3
 import subprocess
 import tempfile
 import time
+import urllib.parse
 
 import authserver
 from authserver import (CALLBACK, PORT, STORE, Server, api, at_once, check, enroll, exchange, finish,
@@ -192,6 +193,28 @@ def test_pages(server):
           "(not a username)" in logged)
     page = request("GET", "/account", cookie=join("ada2"))[1]
     check("The account page has its fields", page.count("<forgo-input") == 3, page.count("<forgo-input"))
+
+
+def test_consent(server):
+    """What an application may do is in the admin's words, which stay text."""
+    api("POST", "/api/v1/domains", {"domain_id": "cafe", "display_name": "Tea & Co", "audience_url": "https://cafe.example"})
+    for name, words in (("menu", "See the menu & prices"), ("bare", "")):
+        api("POST", "/api/v1/scopes", {"name": name, "description": words, "domain_id": "cafe"})
+    api("POST", "/api/v1/roles", {"name": "guest", "scopes": ["menu", "bare"], "domain_id": "cafe"})
+    api("PUT", "/api/v1/domains/cafe", {"default_role": "guest", "discoverable": True})
+    api("POST", "/api/v1/clients", {"client_id": "cafe-web", "domain_id": "cafe", "redirect_uri": CALLBACK,
+                                    "allowed_scopes": ["openid", "menu", "bare"]})
+    to = "/oauth/authorize?" + urllib.parse.urlencode({
+        "client_id": "cafe-web", "redirect_uri": CALLBACK, "response_type": "code", "scope": "openid menu bare",
+        "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "code_challenge_method": "S256"})
+    page = request("GET", "/login?return_to=" + urllib.parse.quote(to, safe=""))[1]
+    check("The login says which application it is for", "to go on to <strong>Tea &amp; Co</strong>" in page)
+    sid = join("cleo")
+    request("POST", "/account/domains/cafe/join", {}, sid)
+    page = request("GET", to, cookie=sid)[1]
+    check("The consent page names it, and says what it may do", "Tea &amp; Co wants" in page and
+          "See the menu &amp; prices<small>menu" in page and "Know that it's you" in page.replace("&#39;", "'"), page[-1500:])
+    check("... or the scope itself, if nobody described it", "<span>bare<small></small>" in page)
 
 
 def test_roles(server):
@@ -447,7 +470,7 @@ if __name__ == "__main__":
         server.start()
         print(f"store: {STORE.split(':')[0] or 'memory'}, workers: {authserver.WORKERS}")
         try:
-            for test in (test_file, test_reload, test_types, test_pages, test_roles, test_other_sites, test_logins_end, test_addresses, test_texts,
+            for test in (test_file, test_reload, test_types, test_pages, test_consent, test_roles, test_other_sites, test_logins_end, test_addresses, test_texts,
                          test_failing_store, test_odd_requests):
                 test(server)
         except Exception:

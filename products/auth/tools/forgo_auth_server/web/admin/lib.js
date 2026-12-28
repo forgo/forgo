@@ -1,6 +1,7 @@
 /* What the admin pages have in common: requests, pieces of page, lists and the
    panel at the side. Text always goes in as text, never as HTML. */
 import { ForgoToast } from '/static/ui/src/components/toast/toast.js';
+import { writeDelimited } from '/static/ui/src/shared/delimited.js';
 import { ForgoConfirm } from '/static/ui/src/components/modal/modal.js';
 
 const API = '/admin/api/v1';
@@ -138,7 +139,7 @@ export function list({ path, key, id, columns, sort, params = {}, empty, tools =
   table.append(...tools.map((t) => (t.slot = 'toolbar', t)));
   if (selection) table.append(el('div', { slot: 'selection', class: 'row' }, selection(table)));
   table.append(el('forgo-empty', { slot: 'empty', size: 'sm', ...empty.attrs }, empty.text || ''));
-  table.source = async ({ page, pageSize, sort: by, query, filters, signal }) => {
+  const ask = async ({ page, pageSize, sort: by, query, filters, signal }) => {
     const q = new URLSearchParams({ limit: pageSize, offset: (page - 1) * pageSize });
     if (query) q.set('q', query);
     if (by) {
@@ -150,6 +151,29 @@ export function list({ path, key, id, columns, sort, params = {}, empty, tools =
     const data = await api('GET', `${path}?${q}`, null, signal);
     return { rows: data[key], total: data.total };
   };
+  table.source = ask;
+
+  /* everything that is found, not only this page */
+  const download = button('Download', async () => {
+    download.loading = true;
+    await act(async () => {
+      const all = [];
+      for (let page = 1, total = 1; all.length < total && page <= 100; page++) {
+        const got = await ask({ page, pageSize: 250, sort: table.sort, query: table.query, filters: table.filters });
+        all.push(...got.rows);
+        total = got.rows.length ? got.total : 0;
+      }
+      /* not an invite's code: whoever has it can make an account */
+      const names = [...new Set(all.flatMap(Object.keys))].filter((n) => !['code', 'invite_code'].includes(n));
+      const value = (v) => (v && typeof v === 'object' ? JSON.stringify(v) : v);
+      const text = writeDelimited([names, ...all.map((row) => names.map((n) => value(row[n])))], { safe: true });
+      const url = URL.createObjectURL(new Blob(['\ufeff', text], { type: 'text/csv' }));
+      el('a', { href: url, download: `${key}.csv` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    });
+    download.loading = false;
+  }, { slot: 'toolbar' });
+  table.append(download);
   return table;
 }
 

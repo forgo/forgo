@@ -6,7 +6,8 @@
 </head>
 <body>
 <main class="page">
-<header>
+{{#if next_link}}<forgo-steps current="3" size="sm" aria-label="Setting up"><forgo-step heading="Scan"></forgo-step><forgo-step heading="Confirm"></forgo-step><forgo-step heading="Save codes"></forgo-step></forgo-steps>
+{{/if}}<header>
 <h1>Save Your Recovery Codes</h1>
 <p>They let you in if you lose your authenticator. Each works once.</p>
 </header>
@@ -17,8 +18,8 @@
 <forgo-copy-button for="codes">Copy all</forgo-copy-button>
 </div>
 </forgo-card>
-{{#if next_link}}<p class="note"><a href="{{next_link}}">I have saved these codes</a></p>{{/if}}
-{{#if home_link}}<p class="note"><a href="/">I have saved these codes</a></p>{{/if}}
+{{#if next_link}}<forgo-button href="{{next_link}}" variant="solid" intent="accent" full-width>I have saved these codes</forgo-button>{{/if}}
+{{#if home_link}}<forgo-button href="/" variant="solid" intent="accent" full-width>I have saved these codes</forgo-button>{{/if}}
 </main>
 </body>
 </html>
