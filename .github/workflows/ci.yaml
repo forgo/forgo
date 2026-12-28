@@ -28,6 +28,7 @@ jobs:
       run:
         working-directory: .
     outputs:
+      auth: ${{ steps.changes.outputs.auth }}
       rust: ${{ steps.changes.outputs.rust }}
     steps:
       - name: Checkout repository
@@ -473,6 +474,11 @@ jobs:
       - name: Check Cargo.lock for third-party crates that aren't allowed
         run: cargo run --quiet --locked -p forgo_dev -- deps check
 
+  auth:
+    needs: changes
+    if: needs.changes.outputs.auth == 'true'
+    uses: ./.github/workflows/auth.yaml
+
   passed:
     # The one check `main` requires: it passes only if every job above did.
     # A job may be skipped only if `changes` succeeded and didn't select its
@@ -480,7 +486,7 @@ jobs:
     # results.
     name: CI passed
     if: always()
-    needs: [changes, lint, msrv-matrix, msrv, test, test-windows, bench, dependencies]
+    needs: [changes, lint, msrv-matrix, msrv, test, test-windows, bench, dependencies, auth]
     runs-on: ubuntu-latest
     steps:
       - name: Every job that had to run succeeded
@@ -488,6 +494,8 @@ jobs:
         working-directory: .
         env:
           CHANGES: ${{ needs.changes.result }}
+          AUTH: ${{ needs.changes.outputs.auth }}
+          AUTH_RESULTS: ${{ needs.auth.result }}
           RUST: ${{ needs.changes.outputs.rust }}
           RUST_RESULTS: >-
             ${{ needs.lint.result }}
@@ -514,4 +522,5 @@ jobs:
           echo "changes: $CHANGES"
           [ "$CHANGES" = success ] || exit 1
           # Unquoted: one word for each job.
+          check auth "$AUTH" $AUTH_RESULTS
           check rust "$RUST" $RUST_RESULTS

@@ -10,7 +10,8 @@ The Rust workspace has its own: [rust/ARCHITECTURE.md](rust/ARCHITECTURE.md).
 forgo/
 ├── .github/     # every project's workflows, and the actions they share
 ├── rust/        # utilities: the Rust workspace, with the forgo CLI
-├── products/    # applications built on the utilities (none yet)
+├── products/    # applications built on the utilities
+│   └── auth/    # forgo-auth: an OAuth 2.0 and login server, in C
 └── sites/       # the libraries' public sites
 ```
 

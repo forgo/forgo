@@ -11,9 +11,11 @@
 # what is missed here all the same.
 set -euo pipefail
 
+auth=false
 rust=false
 everything() {
   echo "Everything: $1" >&2
+  auth=true
   rust=true
 }
 
@@ -27,6 +29,9 @@ else
   git diff --no-renames --name-status -z "$base" HEAD > "$list"
   while IFS= read -r -d '' status && IFS= read -r -d '' path; do
     case "$path" in
+      products/auth/* | .github/workflows/auth.yaml | .github/workflows/auth-release.yaml)
+        auth=true
+        ;;
       rust/*) rust=true ;;
       # forgo_docs' tests read it.
       sites/sites.toml) rust=true ;;
@@ -40,4 +45,5 @@ else
   rm "$list"
 fi
 
+echo "auth=$auth"
 echo "rust=$rust"
