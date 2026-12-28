@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+{{> partials/meta.html}}
+{{> partials/components.html}}
+<title>Account Recovery</title>
+</head>
+<body>
+<div class="narrow">
+<h1>Account Recovery</h1>
+<p>Enter your username and a recovery code to regain access to your account.</p>
+<form method="POST" action="/recover">
+<div class="form-row">
+<label>Username</label>
+<forgo-input name="username" required autocomplete="username"></forgo-input>
+</div>
+<div class="form-row">
+<label>Recovery Code</label>
+<forgo-input name="recovery_code" required autocomplete="off" maxlength="8"></forgo-input>
+</div>
+<button type="submit" class="btn w-full mt-4">Recover Account</button>
+</form>
+<p class="text-center mt-4"><a href="/login">Back to sign in</a></p>
+</div>
+</body>
+</html>

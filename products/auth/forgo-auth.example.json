@@ -1,0 +1,52 @@
+{
+  "_comment": "Production template. Replace 'issuer', 'admin_token', and any client secrets before deploying. The server refuses to start with a placeholder admin_token unless 'issuer' is http://localhost (or --dev is set). For local development, prefer './build/bin/forgo-auth-server --dev' instead of editing this file.",
+  "_admin_token_help": "Generate with: head -c 32 /dev/urandom | base64",
+  "issuer": "https://auth.example.com",
+  "port": 8080,
+  "signing_alg": "EdDSA",
+  "access_token_ttl": 3600,
+  "auth_code_ttl": 600,
+  "device_code_ttl": 1800,
+  "device_poll_interval": 5,
+  "refresh_token_ttl": 2592000,
+  "admin_token": "change-me-to-a-secure-random-token",
+  "secure_cookies": true,
+  "trusted_proxies": "127.0.0.1, ::1",
+  "domains": [
+    {
+      "domain_id": "default",
+      "display_name": "Default",
+      "default_role": "user",
+      "audience_url": "https://api.example.com",
+      "scopes": {
+        "api:read": "Read API access",
+        "api:write": "Write API access",
+        "admin": "Administrative access"
+      },
+      "roles": {
+        "user": { "scopes": ["api:read"] },
+        "editor": { "scopes": ["api:read", "api:write"] },
+        "admin": { "scopes": ["api:read", "api:write", "admin"] }
+      },
+      "client_ids": ["web-app", "backend-service"]
+    }
+  ],
+  "clients": [
+    {
+      "client_id": "web-app",
+      "redirect_uri": "https://app.example.com/callback",
+      "confidential": false,
+      "grant_types": ["authorization_code"],
+      "allowed_scopes": ["openid", "profile", "api:read", "api:write"],
+      "domain_id": "default"
+    },
+    {
+      "client_id": "backend-service",
+      "client_secret": "change-me-to-a-secure-secret",
+      "confidential": true,
+      "grant_types": ["client_credentials"],
+      "allowed_scopes": ["api:read", "api:write"],
+      "domain_id": "default"
+    }
+  ]
+}

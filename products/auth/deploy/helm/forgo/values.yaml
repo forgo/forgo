@@ -1,0 +1,268 @@
+# -- Number of replicas (ignored if autoscaling.enabled is true)
+replicaCount: 1
+
+image:
+  # -- Container image repository. For an image of your own, build it as in the
+  # README, and push it to where your cluster can get it.
+  repository: ghcr.io/forgo/forgo-auth-server
+  # -- Image pull policy
+  pullPolicy: IfNotPresent
+  # -- Overrides the image tag (defaults to .Chart.AppVersion, and with a
+  # postgres:// store to the same with "-postgres": others can't use PostgreSQL.
+  # If the store is in secret.existingSecret, set it yourself)
+  tag: ""
+
+# -- Image pull secrets for private registries
+imagePullSecrets: []
+
+# -- Override the release name
+nameOverride: ""
+# -- Override the full release name
+fullnameOverride: ""
+
+# ---------------------------------------------------------------------------
+# forgo-auth-server configuration
+# ---------------------------------------------------------------------------
+forgoAuth:
+  # -- Listen port inside the container
+  port: 8080
+
+  # -- Issuer URL advertised in discovery and tokens
+  issuer: "https://auth.example.com"
+
+  # -- Pre-fork worker count (0 = single process)
+  workers: 4
+
+  # -- Storage backend URI, kept in the Secret:
+  #   memory                           loses everything at a restart
+  #   sqlite:/data/forgo-auth.db       with persistence.enabled, one replica
+  #   postgres://user:password@host/db for several replicas
+  # Leave it empty to take it from the key "store" of secret.existingSecret.
+  store: "memory"
+
+  # -- Proxies whose X-Forwarded-For is believed, as addresses or networks.
+  # Set it to where your ingress controller's pods are, such as "10.42.0.0/16".
+  # Until then all clients share one rate limit.
+  trustedProxies: "127.0.0.1, ::1"
+
+  # -- Access-token TTL in seconds
+  accessTtl: 3600
+
+  # -- Directory for the signing keys, such as /data/keyring. Then they can be
+  # rotated with POST /api/v1/keys/signing/rotate. Needs persistence.enabled, or
+  # for several replicas a volume that they share.
+  keyringPath: ""
+
+  # -- More command-line arguments for the forgo-auth-server binary
+  extraArgs: []
+
+# ---------------------------------------------------------------------------
+# Secrets
+# ---------------------------------------------------------------------------
+secret:
+  # -- Admin API bearer token (required).
+  # Generate with: head -c 32 /dev/urandom | base64
+  adminToken: ""
+
+  # -- Encrypts users' secrets. Required for any store but memory: 32 bytes in
+  # base64. Generate with: head -c 32 /dev/urandom | base64
+  # Keep a copy: without it the data can't be read.
+  encryptionKey: ""
+
+  # -- Ed25519 private key in PEM, which signs tokens. Without it, or a
+  # keyringPath, tokens end with the pod. Required for several replicas.
+  # Generate with: openssl genpkey -algorithm ed25519
+  signingKey: ""
+
+  # -- Use an existing Secret instead of creating one. Its keys: admin-token,
+  # and store, encryption-key and signing-key.pem as above. With several
+  # replicas and no keyringPath, signing-key.pem must be there.
+  existingSecret: ""
+
+# ---------------------------------------------------------------------------
+# Optional JSON config file (mounted from a Secret of its own, as clients can
+# have secrets in it). It sets up domains and clients: what is changed on the
+# admin page later is in the store, and stays when this doesn't change.
+# ---------------------------------------------------------------------------
+config:
+  # -- Create the Secret with config.json
+  enabled: true
+
+  # -- Raw JSON config. See forgo-auth.example.json for the full schema.
+  json: |
+    {
+      "port": 8080,
+      "signing_alg": "EdDSA",
+      "access_token_ttl": 3600,
+      "auth_code_ttl": 600,
+      "device_code_ttl": 1800,
+      "device_poll_interval": 5,
+      "domains": [
+        {
+          "domain_id": "default",
+          "display_name": "Default",
+          "default_role": "user",
+          "audience_url": "https://api.example.com",
+          "scopes": {
+            "api:read": "Read API access",
+            "api:write": "Write API access",
+            "admin": "Administrative access"
+          },
+          "roles": {
+            "user":  { "scopes": ["api:read"] },
+            "admin": { "scopes": ["api:read", "api:write", "admin"] }
+          },
+          "client_ids": ["web-app"]
+        }
+      ],
+      "clients": [
+        {
+          "client_id": "web-app",
+          "redirect_uri": "https://app.example.com/callback",
+          "confidential": false,
+          "grant_types": ["authorization_code"],
+          "allowed_scopes": ["api:read", "api:write"],
+          "domain_id": "default"
+        }
+      ]
+    }
+
+# ---------------------------------------------------------------------------
+# Additional environment variables
+# ---------------------------------------------------------------------------
+# -- Extra environment variables injected into the container.
+# Example:
+#   extraEnv:
+#     - name: FORGO_AUTH_REFRESH_TTL
+#       value: "2592000"
+extraEnv: []
+
+# ---------------------------------------------------------------------------
+# Service
+# ---------------------------------------------------------------------------
+service:
+  # -- Kubernetes Service type
+  type: ClusterIP
+  # -- Service port (external). The pods speak plain HTTP: with type
+  # LoadBalancer, the load balancer has to have a certificate
+  port: 80
+  # -- Annotations, such as those that tell a load balancer its certificate
+  annotations: {}
+
+# ---------------------------------------------------------------------------
+# Ingress
+# ---------------------------------------------------------------------------
+ingress:
+  # -- Enable ingress resource
+  enabled: false
+  # -- Ingress class name (e.g. nginx, traefik)
+  className: ""
+  # -- Annotations for the ingress
+  annotations: {}
+    # nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  hosts:
+    - host: auth.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  # -- TLS configuration
+  tls: []
+  #  - secretName: auth-tls
+  #    hosts:
+  #      - auth.example.com
+
+# ---------------------------------------------------------------------------
+# Resources
+# ---------------------------------------------------------------------------
+resources:
+  requests:
+    memory: "16Mi"
+    cpu: "50m"
+  limits:
+    memory: "256Mi"
+    cpu: "200m"
+
+# ---------------------------------------------------------------------------
+# Autoscaling
+# ---------------------------------------------------------------------------
+autoscaling:
+  # -- Enable Horizontal Pod Autoscaler
+  enabled: false
+  # -- Minimum replicas
+  minReplicas: 1
+  # -- Maximum replicas
+  maxReplicas: 10
+  # -- Target CPU utilization percentage
+  targetCPUUtilizationPercentage: 80
+  # -- Target memory utilization percentage (optional)
+  # targetMemoryUtilizationPercentage: 80
+
+# ---------------------------------------------------------------------------
+# Health probes
+# ---------------------------------------------------------------------------
+livenessProbe:
+  httpGet:
+    path: /api/v1/health
+    port: http
+  initialDelaySeconds: 2
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /api/v1/ready
+    port: http
+  initialDelaySeconds: 1
+  periodSeconds: 5
+
+# ---------------------------------------------------------------------------
+# Security
+# ---------------------------------------------------------------------------
+podSecurityContext:
+  fsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 65534
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+# -- A volume at mountPath, for SQLite or the signing keys. It stays when the
+# pod goes, and when the release is uninstalled.
+persistence:
+  enabled: false
+  mountPath: "/data"
+  size: 1Gi
+  # -- Empty for the cluster's default
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  # -- Use this PersistentVolumeClaim instead of making one
+  existingClaim: ""
+
+# ---------------------------------------------------------------------------
+# Scheduling
+# ---------------------------------------------------------------------------
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+# -- Annotations added to the pod template
+podAnnotations: {}
+
+# -- Labels added to the pod template
+podLabels: {}
+
+# -- The server doesn't use the Kubernetes API, and gets no token for it.
+serviceAccount:
+  # -- Create a ServiceAccount
+  create: false
+  # -- Annotations for the ServiceAccount
+  annotations: {}
+  # -- Override the ServiceAccount name
+  name: ""

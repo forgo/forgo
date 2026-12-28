@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Account &middot; forgo</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2L4 8v8c0 7.7 5.1 14.9 12 16 6.9-1.1 12-8.3 12-16V8L16 2z' fill='%236d9cff'/></svg>">
+<link rel="stylesheet" href="/static/theme/forgo-theme.css">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+<script type="module" src="/static/components.js"></script>
+</head>
+<body>
+<div class="app-layout">
+
+<header class="app-header">
+  <div class="header-left">
+    <h1>forgo</h1>
+    <span class="brand">account</span>
+  </div>
+  <div class="header-right">
+    <span id="mode-toggle"></span>
+    <form method="POST" action="/logout">
+      <button type="submit" class="btn-ghost btn-sm">Sign Out</button>
+    </form>
+  </div>
+</header>
+
+<div class="app-body">
+  <nav class="sidebar">
+    <a class="nav-item active" data-tab="overview" href="/account">Overview</a>
+    <a class="nav-item" data-tab="domains" href="/account/domains">Products</a>
+    <a class="nav-item" data-tab="security" href="/account/security">Security</a>
+  </nav>
+
+  <div class="sidebar-separator"></div>
+
+  <main class="content">
+    <div class="content-scroll">
+      {{content}}
+    </div>
+  </main>
+</div>
+
+</div>
+<script src="/static/utils.js"></script>
+<script type="module" src="/static/account.js"></script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+# Release products/auth: the tag auth@1.2.3 publishes version 1.2.3.
+#
+#   ghcr.io/OWNER/forgo-auth-server:1.2.3, and :1.2.3-postgres
+#   a GitHub release with static binaries for Linux, for install.sh
+#
+# Versions change by pull request: the Helm chart and the Kubernetes manifests
+# name the image of their version, so the tag must be the one they say. A
+# release candidate (auth@1.2.3-rc.1) doesn't become `latest`.
+
+name: Auth release
+on:
+  push:
+    tags: ["auth@*"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: products/auth
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      candidate: ${{ steps.version.outputs.candidate }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the version
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#auth@}"
+          if ! printf '%s' "$version" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?'; then
+            echo "::error::$GITHUB_REF_NAME isn't auth@ and a version"
+            exit 1
+          fi
+          grep -qxF "appVersion: \"$version\"" deploy/helm/forgo/Chart.yaml ||
+            { echo "::error::the Helm chart's appVersion isn't $version"; exit 1; }
+          grep -qxF "          image: ghcr.io/forgo/forgo-auth-server:$version" deploy/k8s/deployment.yaml ||
+            { echo "::error::deploy/k8s/deployment.yaml doesn't name the image $version"; exit 1; }
+          candidate=false
+          case "$version" in *-*) candidate=true ;; esac
+          {
+            echo "version=$version"
+            echo "candidate=$candidate"
+          } >> "$GITHUB_OUTPUT"
+
+  checks:
+    needs: version
+    uses: ./.github/workflows/auth.yaml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  binaries:
+    needs: [version, checks]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build static binaries
+        # In Alpine: linked with musl, they run on any Linux.
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src -e VERSION \
+            alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2 sh -c '
+              set -e
+              apk add --no-cache gcc musl-dev make pkgconf libsodium-dev libsodium-static
+              make -j"$(nproc)" forgo-auth-server forgo-auth SQLITE=1 LDFLAGS=-static-pie VERSION="$VERSION"
+              for name in forgo-auth-server forgo-auth; do
+                strip "build/bin/$name"
+                "build/bin/$name" --version 2>&1 | grep -F "$VERSION"
+              done
+            '
+      - name: Collect them
+        run: |
+          mkdir dist
+          tar -czf "dist/forgo-auth-$VERSION-linux-$ARCH.tar.gz" \
+            -C build/bin forgo-auth-server forgo-auth \
+            -C "$PWD" LICENSE THIRD_PARTY_NOTICES.md
+          cp build/bin/forgo-auth-server "dist/forgo-auth-server-linux-$ARCH"
+          cp build/bin/forgo-auth "dist/forgo-auth-linux-$ARCH"
+      - name: Keep them for the release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: auth-linux-${{ matrix.arch }}
+          path: products/auth/dist/*
+          if-no-files-found: error
+
+  images:
+    needs: [version, checks]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - postgres: 0
+            variant: ""
+          - postgres: 1
+            variant: -postgres
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Its names
+        id: names
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          CANDIDATE: ${{ needs.version.outputs.candidate }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          image="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/forgo-auth-server"
+          tags="$image:$VERSION$VARIANT"
+          [ "$CANDIDATE" = true ] || tags="$tags,$image:latest$VARIANT"
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: products/auth
+          file: products/auth/deploy/docker/Dockerfile
+          push: true
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+            POSTGRES=${{ matrix.postgres }}
+          tags: ${{ steps.names.outputs.tags }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.licenses=MIT
+
+  publish:
+    # Last: the chart and manifests of a release name its images.
+    needs: [version, binaries, images]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      CANDIDATE: ${{ needs.version.outputs.candidate }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Take the binaries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: auth-linux-*
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        # Never GitHub's "latest": the repository has other projects.
+        run: |
+          cp products/auth/LICENSE products/auth/THIRD_PARTY_NOTICES.md dist/
+          (cd dist && sha256sum -- * > SHA256SUMS)
+          kind=
+          [ "$CANDIDATE" = false ] || kind=--prerelease
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --latest=false $kind \
+            --title "forgo-auth $VERSION" \
+            --notes "What changed: https://github.com/$GH_REPO/commits/$GITHUB_REF_NAME/products/auth"

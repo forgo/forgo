@@ -1,0 +1,46 @@
+# Once a client in it has a secret, make this a Secret, and the volume in
+# deployment.yaml too.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: forgo-auth-config
+  labels:
+    app: forgo-auth
+data:
+  config.json: |
+    {
+      "port": 8080,
+      "signing_alg": "EdDSA",
+      "access_token_ttl": 3600,
+      "auth_code_ttl": 600,
+      "device_code_ttl": 1800,
+      "device_poll_interval": 5,
+      "domains": [
+        {
+          "domain_id": "default",
+          "display_name": "Default",
+          "default_role": "user",
+          "audience_url": "https://api.example.com",
+          "scopes": {
+            "api:read": "Read API access",
+            "api:write": "Write API access",
+            "admin": "Administrative access"
+          },
+          "roles": {
+            "user": { "scopes": ["api:read"] },
+            "admin": { "scopes": ["api:read", "api:write", "admin"] }
+          },
+          "client_ids": ["web-app"]
+        }
+      ],
+      "clients": [
+        {
+          "client_id": "web-app",
+          "redirect_uri": "https://app.example.com/callback",
+          "confidential": false,
+          "grant_types": ["authorization_code"],
+          "allowed_scopes": ["api:read", "api:write"],
+          "domain_id": "default"
+        }
+      ]
+    }

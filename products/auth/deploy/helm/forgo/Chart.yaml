@@ -1,0 +1,11 @@
+apiVersion: v2
+name: forgo
+description: An OAuth 2.0 authorization server in C, in a single binary
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+keywords:
+  - oauth2
+  - authorization
+  - authentication
+  - eddsa

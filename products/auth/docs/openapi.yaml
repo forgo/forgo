@@ -1,0 +1,3964 @@
+openapi: 3.1.0
+info:
+  title: forgo-auth-server API
+  description: |
+    OAuth 2.0 Authorization Server written in pure C.
+
+    Supports Authorization Code + PKCE (S256), Client Credentials, Device Authorization (RFC 8628),
+    Refresh Token, Token Exchange (RFC 8693), Token Revocation (RFC 7009), Token Introspection (RFC 7662),
+    EdDSA JWT signing (Ed25519), and a domain-scoped admin REST API.
+
+    **Authentication:**
+    - OAuth endpoints are public (no auth required to initiate flows).
+    - `/oauth/introspect` requires `Authorization: Bearer <admin_token>`.
+    - All `/api/v1/*` admin routes require either `Authorization: Bearer <admin_token>` or a valid `forgo_admin` session cookie.
+    - Key rotation endpoints (`/api/v1/keys/signing/rotate`, etc.) require Bearer token only (no cookie auth).
+    - User-facing endpoints (`/account/*`, `/me`) require a `forgo_sid` cookie from login.
+  version: 1.0.0
+  license:
+    name: MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+tags:
+  - name: Discovery
+    description: OAuth 2.0 metadata and JWKS endpoints
+  - name: OAuth
+    description: OAuth 2.0 grant flows, revocation, and introspection
+  - name: User Identity
+    description: Login, registration, account management
+  - name: Admin - Clients
+    description: OAuth client CRUD
+  - name: Admin - Domains
+    description: Domain (security boundary) CRUD
+  - name: Admin - Scopes
+    description: Domain-scoped scope CRUD
+  - name: Admin - Roles
+    description: Domain-scoped role CRUD
+  - name: Admin - Users
+    description: User CRUD and sub-resources
+  - name: Admin - Invites
+    description: Invite code management
+  - name: Admin - Usernames
+    description: Reserved and blocked username governance
+  - name: Admin - Sessions
+    description: Session listing and revocation
+  - name: Admin - Audit
+    description: Audit log and statistics
+  - name: Admin - Keys
+    description: Signing and encryption key management
+  - name: Admin - Config
+    description: Runtime configuration
+  - name: Health
+    description: Liveness and readiness probes
+
+paths:
+  # =========================================================================
+  # Discovery
+  # =========================================================================
+
+  /.well-known/oauth-authorization-server:
+    get:
+      tags: [Discovery]
+      summary: OAuth 2.0 Authorization Server Metadata (RFC 8414)
+      description: Returns the server's discovery document with all supported endpoints, grant types, and algorithms.
+      responses:
+        '200':
+          description: Discovery document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoveryDocument'
+              example:
+                issuer: http://localhost:8080
+                authorization_endpoint: http://localhost:8080/oauth/authorize
+                token_endpoint: http://localhost:8080/oauth/token
+                revocation_endpoint: http://localhost:8080/oauth/revoke
+                introspection_endpoint: http://localhost:8080/oauth/introspect
+                device_authorization_endpoint: http://localhost:8080/oauth/device/code
+                jwks_uri: http://localhost:8080/.well-known/jwks.json
+                userinfo_endpoint: http://localhost:8080/oauth/userinfo
+                grant_types_supported:
+                  - authorization_code
+                  - client_credentials
+                  - urn:ietf:params:oauth:grant-type:device_code
+                  - refresh_token
+                  - urn:ietf:params:oauth:grant-type:token-exchange
+                code_challenge_methods_supported:
+                  - S256
+                token_endpoint_auth_methods_supported:
+                  - client_secret_post
+                  - client_secret_basic
+                response_types_supported:
+                  - code
+                id_token_signing_alg_values_supported:
+                  - EdDSA
+
+  /.well-known/openid-configuration:
+    get:
+      tags: [Discovery]
+      summary: OpenID Connect Discovery (alias)
+      description: Same as `/.well-known/oauth-authorization-server`.
+      responses:
+        '200':
+          description: Discovery document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoveryDocument'
+
+  /.well-known/jwks.json:
+    get:
+      tags: [Discovery]
+      summary: JSON Web Key Set
+      description: Returns the public Ed25519 signing keys in JWK format. Includes all non-retired keys (active + verify-only).
+      responses:
+        '200':
+          description: JWKS document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JwksDocument'
+              example:
+                keys:
+                  - kty: OKP
+                    crv: Ed25519
+                    kid: abc123
+                    x: base64url-encoded-public-key
+                    use: sig
+                    alg: EdDSA
+
+  /oauth/{client_id}/.well-known/openid-configuration:
+    get:
+      tags: [Discovery]
+      summary: Per-client discovery document
+      description: Returns client-specific metadata including supported grant types, scopes, and audience.
+      parameters:
+        - name: client_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Client-specific discovery document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoveryDocument'
+        '404':
+          description: Client not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /oauth/{client_id}/jwks.json:
+    get:
+      tags: [Discovery]
+      summary: Per-client JWKS
+      description: Returns the same JWKS as the global endpoint. Provided for per-client discovery compatibility.
+      parameters:
+        - name: client_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: JWKS document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JwksDocument'
+        '404':
+          description: Client not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # =========================================================================
+  # OAuth Endpoints
+  # =========================================================================
+
+  /oauth/authorize:
+    get:
+      tags: [OAuth]
+      summary: Authorization page
+      description: |
+        Displays the authorization consent page for the Authorization Code + PKCE flow.
+        Requires an authenticated user session (via `forgo_sid` cookie); redirects to `/login` if unauthenticated.
+      parameters:
+        - name: client_id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: redirect_uri
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri
+        - name: response_type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [code]
+        - name: scope
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Space-separated scope values
+        - name: state
+          in: query
+          schema:
+            type: string
+          description: Opaque value passed back to the client
+        - name: code_challenge
+          in: query
+          required: true
+          schema:
+            type: string
+          description: S256 PKCE code challenge
+        - name: code_challenge_method
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [S256]
+      responses:
+        '200':
+          description: Authorization consent page (HTML)
+          content:
+            text/html: {}
+        '302':
+          description: Redirect to login (unauthenticated) or to redirect_uri with error
+
+    post:
+      tags: [OAuth]
+      summary: Approve authorization
+      description: |
+        The user's answer. Redirects to the client's `redirect_uri` with an authorization code or, with `answer=deny`, with `error=access_denied`.
+        Requires an authenticated user session.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [client_id, redirect_uri, scope, code_challenge, code_challenge_method]
+              properties:
+                client_id:
+                  type: string
+                redirect_uri:
+                  type: string
+                scope:
+                  type: string
+                state:
+                  type: string
+                code_challenge:
+                  type: string
+                code_challenge_method:
+                  type: string
+                  enum: [S256]
+      responses:
+        '302':
+          description: Redirect to redirect_uri with `code` and `state` query parameters
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+
+  /oauth/token:
+    post:
+      tags: [OAuth]
+      summary: Token endpoint (all grant types)
+      description: |
+        Issues access tokens for all supported grant types:
+        - `client_credentials` -- machine-to-machine
+        - `authorization_code` -- web app with PKCE
+        - `urn:ietf:params:oauth:grant-type:device_code` -- device flow
+        - `refresh_token` -- refresh an existing session
+        - `urn:ietf:params:oauth:grant-type:token-exchange` -- RFC 8693 token exchange
+
+        Client authentication via `client_id`/`client_secret` form parameters or HTTP Basic auth, with both parts form-encoded (RFC 6749 section 2.3.1).
+
+        A refresh with a `scope` gives a token with only that part of what was granted. A login that can't go on is answered with `invalid_grant`.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type]
+              properties:
+                grant_type:
+                  type: string
+                  enum:
+                    - client_credentials
+                    - authorization_code
+                    - urn:ietf:params:oauth:grant-type:device_code
+                    - refresh_token
+                    - urn:ietf:params:oauth:grant-type:token-exchange
+                client_id:
+                  type: string
+                client_secret:
+                  type: string
+                code:
+                  type: string
+                  description: Authorization code (authorization_code grant)
+                redirect_uri:
+                  type: string
+                  description: Must match the original authorize request (authorization_code grant)
+                code_verifier:
+                  type: string
+                  description: PKCE code verifier (authorization_code grant)
+                scope:
+                  type: string
+                  description: Space-separated scope values
+                device_code:
+                  type: string
+                  description: Device code (device_code grant)
+                refresh_token:
+                  type: string
+                  description: Refresh token (refresh_token grant)
+                subject_token:
+                  type: string
+                  description: Subject token (token-exchange grant)
+                subject_token_type:
+                  type: string
+                  description: Subject token type URN (token-exchange grant)
+                actor_token:
+                  type: string
+                  description: Not supported, and refused
+                actor_token_type:
+                  type: string
+                  description: Not supported, and refused
+                audience:
+                  type: string
+                  description: Target audience (token-exchange grant, optional)
+                resource:
+                  type: string
+                  description: Only the audience of the client's own domain (token-exchange grant, optional)
+                requested_token_type:
+                  type: string
+                  description: Only `urn:ietf:params:oauth:token-type:access_token` (token-exchange grant, optional)
+      responses:
+        '200':
+          description: Token response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+              example:
+                access_token: eyJ...
+                token_type: Bearer
+                expires_in: 3600
+                scope: api:read
+        '400':
+          description: Invalid request or grant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+              example:
+                error: invalid_grant
+                error_description: authorization code expired
+        '401':
+          description: Invalid client credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuthError'
+
+  /oauth/revoke:
+    post:
+      tags: [OAuth]
+      summary: Token revocation (RFC 7009)
+      description: |
+        Revokes an access token or refresh token. Always returns 200 per RFC 7009, even if the token is unknown.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  description: The token to revoke
+                token_type_hint:
+                  type: string
+                  enum: [access_token, refresh_token]
+                  description: Optional hint about the token type
+      responses:
+        '200':
+          description: Token revoked (or was already invalid)
+          content:
+            application/json:
+              schema:
+                type: object
+              example: {}
+
+  /oauth/introspect:
+    post:
+      tags: [OAuth]
+      summary: Token introspection (RFC 7662)
+      description: |
+        Introspects a token to determine its validity and metadata. Requires admin Bearer token authentication.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  description: The token to introspect
+      responses:
+        '200':
+          description: Introspection result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntrospectionResponse'
+              examples:
+                active:
+                  summary: Active token
+                  value:
+                    active: true
+                    scope: api:read
+                    client_id: my-app
+                    token_type: Bearer
+                    exp: 1700000000
+                    iat: 1699996400
+                    sub: usr_abc123
+                inactive:
+                  summary: Inactive/invalid token
+                  value:
+                    active: false
+        '401':
+          description: Missing or invalid admin token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /oauth/device/code:
+    post:
+      tags: [OAuth]
+      summary: Device authorization (RFC 8628)
+      description: Initiates a device authorization flow. Returns a device code and user code.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [client_id]
+              properties:
+                client_id:
+                  type: string
+                scope:
+                  type: string
+                  description: Space-separated scope values
+      responses:
+        '200':
+          description: Device authorization response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceCodeResponse'
+              example:
+                device_code: GmRhmhcxhwAzkoEqiMEg_DnyEysNkuNhszIySk9eS
+                user_code: WDJB-MJHT
+                verification_uri: http://localhost:8080/oauth/device
+                expires_in: 1800
+                interval: 5
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /oauth/device:
+    get:
+      tags: [OAuth]
+      summary: Device verification page
+      description: Displays the device verification page where users enter their user code.
+      responses:
+        '200':
+          description: Device verification page (HTML)
+          content:
+            text/html: {}
+
+    post:
+      tags: [OAuth]
+      summary: Approve device code
+      description: |
+        With only the user code, shows which client asks for what. With `answer`, approves or denies it. The device gets the `scope` that was shown.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [user_code]
+              properties:
+                user_code:
+                  type: string
+                  description: The user code displayed on the device
+                answer:
+                  type: string
+                  enum: [approve, deny]
+                scope:
+                  type: string
+                  description: The scope that the page showed
+      responses:
+        '200':
+          description: Device code approved
+        '302':
+          description: Redirect after approval
+        '400':
+          description: Invalid or expired user code
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /oauth/userinfo:
+    get:
+      tags: [OAuth]
+      summary: UserInfo endpoint
+      description: Returns claims about the authenticated user. Requires a valid Bearer access token with the scope `openid`. `POST` does the same.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User info
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sub:
+                    type: string
+                    description: User ID
+                  preferred_username:
+                    type: string
+                  name:
+                    type: string
+                    description: Display name
+        '401':
+          description: Invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # =========================================================================
+  # User Identity
+  # =========================================================================
+
+  /login:
+    get:
+      tags: [User Identity]
+      summary: Login page
+      description: Displays the login page. Redirects to `/account` if already authenticated.
+      responses:
+        '200':
+          description: Login page (HTML)
+          content:
+            text/html: {}
+        '302':
+          description: Redirect to account (already authenticated)
+
+    post:
+      tags: [User Identity]
+      summary: Authenticate user
+      description: |
+        Authenticates a user via username + TOTP code. On success, sets a `forgo_sid` cookie and redirects.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username, code]
+              properties:
+                username:
+                  type: string
+                code:
+                  type: string
+                  description: TOTP code or recovery code
+                return_to:
+                  type: string
+                  description: URL to redirect to after login
+      responses:
+        '302':
+          description: Redirect to account or return_to URL (sets forgo_sid cookie)
+        '200':
+          description: Login page with error message (invalid credentials)
+          content:
+            text/html: {}
+
+  /login/email-code:
+    get:
+      tags: [User Identity]
+      summary: Email code verification page
+      description: Displays the email OTP verification page.
+      responses:
+        '200':
+          description: Email code page (HTML)
+          content:
+            text/html: {}
+
+    post:
+      tags: [User Identity]
+      summary: Verify email login code
+      description: Verifies a one-time email login code.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  description: Email OTP code
+      responses:
+        '302':
+          description: Redirect on success (sets forgo_sid cookie)
+        '200':
+          description: Page with error (invalid code)
+          content:
+            text/html: {}
+
+  /logout:
+    post:
+      tags: [User Identity]
+      summary: Logout
+      description: Destroys the user session and clears the `forgo_sid` cookie.
+      responses:
+        '302':
+          description: Redirect to login page (clears session cookie)
+
+  /register:
+    get:
+      tags: [User Identity]
+      summary: Registration page
+      description: Displays the user registration page. May require an invite code.
+      responses:
+        '200':
+          description: Registration page (HTML)
+          content:
+            text/html: {}
+
+    post:
+      tags: [User Identity]
+      summary: Register a new user
+      description: Creates a new user account. May require an invite code depending on server configuration.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username:
+                  type: string
+                  description: 1-32 chars, lowercase letters/digits/underscores, starts with a letter
+                display_name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                invite_code:
+                  type: string
+      responses:
+        '302':
+          description: Redirect to TOTP setup or account page
+        '200':
+          description: Registration page with error
+          content:
+            text/html: {}
+
+  /recover:
+    get:
+      tags: [User Identity]
+      summary: Account recovery page
+      description: Displays the account recovery page.
+      responses:
+        '200':
+          description: Recovery page (HTML)
+          content:
+            text/html: {}
+
+    post:
+      tags: [User Identity]
+      summary: Recover account
+      description: Submits a recovery code to regain access to an account.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username, recovery_code]
+              properties:
+                username:
+                  type: string
+                recovery_code:
+                  type: string
+      responses:
+        '302':
+          description: Redirect to TOTP setup (recovery successful)
+        '200':
+          description: Recovery page with error
+          content:
+            text/html: {}
+
+  /me:
+    get:
+      tags: [User Identity]
+      summary: Current session info
+      description: "`GET /admin/me` says the same, and is where browsers send the cookie of an admin too."
+      responses:
+        '200':
+          description: Session info
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  is_admin:
+                    type: boolean
+                    description: Whether the caller has an active admin session
+                  is_user:
+                    type: boolean
+                    description: Whether the caller has an active user session
+                  username:
+                    type: string
+                    description: Username of the logged-in user (empty if no user session)
+              example:
+                is_admin: false
+                is_user: true
+                username: alice
+
+  /username/check:
+    get:
+      tags: [User Identity]
+      summary: Check username availability
+      description: |
+        Checks whether a username is available for registration. Returns availability status
+        and validation errors if the format is invalid.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Username to check
+      responses:
+        '200':
+          description: Availability result
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  available:
+                    type: boolean
+                  reason:
+                    type: string
+                    description: Reason the username is unavailable (empty if available)
+              example:
+                available: true
+                reason: ""
+
+  /account:
+    get:
+      tags: [User Identity]
+      summary: Account page
+      description: Displays the user account management page. Requires an active user session.
+      responses:
+        '200':
+          description: Account page (HTML)
+          content:
+            text/html: {}
+        '302':
+          description: Redirect to login (no session)
+
+  /account/totp/setup:
+    get:
+      tags: [User Identity]
+      summary: TOTP setup page
+      description: Displays the TOTP setup page with a QR code for authenticator app enrollment.
+      responses:
+        '200':
+          description: TOTP setup page (HTML)
+          content:
+            text/html: {}
+        '302':
+          description: Redirect to login (no session)
+
+    post:
+      tags: [User Identity]
+      summary: Confirm TOTP setup
+      description: Verifies the TOTP code to complete authenticator enrollment.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  description: TOTP code from authenticator app
+      responses:
+        '302':
+          description: Redirect to account page (TOTP enrolled)
+        '200':
+          description: Setup page with error (invalid code)
+          content:
+            text/html: {}
+
+  /account/email/verify:
+    get:
+      tags: [User Identity]
+      summary: Verify email address
+      description: Verifies an email address using a token from a verification link.
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Email verification token
+      responses:
+        '200':
+          description: Email verified page (HTML)
+          content:
+            text/html: {}
+        '400':
+          description: Invalid or expired token
+
+  /account/email/resend:
+    post:
+      tags: [User Identity]
+      summary: Resend email verification
+      description: Sends a new email verification link, at most one a minute to each address. Requires an active user session.
+      responses:
+        '200':
+          description: The link was sent, now or less than a minute ago
+          content:
+            text/html: {}
+        '302':
+          description: No session, or no email on the account
+        '503':
+          description: It can't be sent at the moment
+
+  /account/display-name:
+    post:
+      tags: [User Identity]
+      summary: Update display name
+      description: Changes the authenticated user's display name.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [display_name]
+              properties:
+                display_name:
+                  type: string
+                  maxLength: 127
+      responses:
+        '200':
+          description: Display name updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+
+  /account/username:
+    post:
+      tags: [User Identity]
+      summary: Update username
+      description: Changes the authenticated user's username. Subject to availability and format rules.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username:
+                  type: string
+                  description: 1-32 chars, lowercase letters/digits/underscores, starts with a letter
+      responses:
+        '200':
+          description: Username updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          description: Invalid or unavailable username
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /account/email/change:
+    post:
+      tags: [User Identity]
+      summary: Initiate email change
+      description: Sends a confirmation code to the new email address.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '200':
+          description: Confirmation email sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          description: Invalid email or already in use
+
+  /account/email/confirm:
+    post:
+      tags: [User Identity]
+      summary: Confirm email change
+      description: Completes an email change by submitting the confirmation code.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  description: Confirmation code from the email
+      responses:
+        '200':
+          description: Email changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          description: Invalid or expired code
+
+  /account/delete:
+    post:
+      tags: [User Identity]
+      summary: Delete own account
+      description: Permanently deletes the authenticated user's account.
+      responses:
+        '302':
+          description: Redirect to kicked page after deletion
+
+  /account/domains.json:
+    get:
+      tags: [User Identity]
+      summary: The user's applications
+      description: The domains the user has a role in, and those they can join. The same as the `domains` event of the stream.
+      responses:
+        '200':
+          description: "`{\"domains\": [...]}`"
+          content:
+            application/json: {}
+        '401':
+          description: No session
+
+  /account/domains/{id}/join:
+    post:
+      tags: [User Identity]
+      summary: Join an application
+      description: Gives the user the default role of a domain that is `discoverable`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The user has the role now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '4XX':
+          description: No session, or the domain can't be joined
+
+  /account/events:
+    get:
+      tags: [User Identity]
+      summary: Account SSE events
+      description: |
+        Server-Sent Events stream for real-time account updates (session changes, authorization changes, etc.).
+        Requires an active user session.
+      responses:
+        '200':
+          description: SSE event stream
+          content:
+            text/event-stream: {}
+        '401':
+          description: No session
+        '503':
+          description: Too many streams, of this user (6 for each worker) or altogether
+
+  /kicked:
+    get:
+      tags: [User Identity]
+      summary: Session termination page
+      description: Displays a page explaining why the user was signed out.
+      parameters:
+        - name: reason
+          in: query
+          schema:
+            type: string
+            enum: [deleted, disabled, session_revoked]
+          description: Reason for the forced sign-out
+      responses:
+        '200':
+          description: Kicked page (HTML)
+          content:
+            text/html: {}
+
+  /disabled:
+    get:
+      tags: [User Identity]
+      summary: Account disabled page
+      description: Displays a page for disabled accounts.
+      responses:
+        '200':
+          description: Disabled account page (HTML)
+          content:
+            text/html: {}
+
+    post:
+      tags: [User Identity]
+      summary: Request reactivation
+      description: Submits a request to reactivate a disabled account.
+      responses:
+        '200':
+          description: Request submitted
+          content:
+            text/html: {}
+
+  /invite/{code}:
+    get:
+      tags: [User Identity]
+      summary: Invite registration page
+      description: Displays the registration page for an invite code.
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Invite registration page (HTML)
+          content:
+            text/html: {}
+        '404':
+          description: Invalid or expired invite
+
+    post:
+      tags: [User Identity]
+      summary: Register via invite
+      description: Registers a new user using an invite code.
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                username:
+                  type: string
+                display_name:
+                  type: string
+                email:
+                  type: string
+                  format: email
+      responses:
+        '302':
+          description: Redirect to TOTP setup
+        '200':
+          description: Registration page with error
+          content:
+            text/html: {}
+
+  /invite/{code}/status:
+    get:
+      tags: [User Identity]
+      summary: Invite status
+      description: Returns the status of an invite code (valid, used, expired).
+      parameters:
+        - name: code
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Invite status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid:
+                    type: boolean
+                  used:
+                    type: boolean
+                  reserved_username:
+                    type: string
+
+  # =========================================================================
+  # Health
+  # =========================================================================
+
+  /api/v1/health:
+    get:
+      tags: [Health]
+      summary: Liveness probe
+      description: Returns 200 if the server process is running. No authentication required.
+      responses:
+        '200':
+          description: Server is alive
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+              example:
+                status: ok
+
+  /api/v1/ready:
+    get:
+      tags: [Health]
+      summary: Readiness probe
+      description: Returns 200 if the server is ready to serve traffic (store connected, keys loaded). No authentication required.
+      responses:
+        '200':
+          description: Server is ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ready]
+              example:
+                status: ready
+        '503':
+          description: Server is not ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+
+  # =========================================================================
+  # Admin API - Clients
+  # =========================================================================
+
+  /api/v1/clients:
+    get:
+      tags: [Admin - Clients]
+      summary: List clients
+      description: Returns a paginated list of registered OAuth clients.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/sort'
+        - $ref: '#/components/parameters/dir'
+        - $ref: '#/components/parameters/search'
+      responses:
+        '200':
+          description: Client list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  clients:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Client'
+                  total:
+                    type: integer
+                  offset:
+                    type: integer
+                  limit:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Admin - Clients]
+      summary: Create client
+      description: |
+        Registers a new OAuth client. If `confidential` is true and no `client_secret` is provided,
+        one is auto-generated and returned (with `client_secret_generated: true`).
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientCreate'
+            example:
+              client_id: my-app
+              redirect_uri: http://localhost:3000/callback
+              confidential: false
+              grant_types:
+                - authorization_code
+                - device_code
+              allowed_scopes:
+                - api:read
+              domain_id: shop
+      responses:
+        '201':
+          description: Client created
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      client_secret:
+                        type: string
+                        description: Only present if auto-generated
+                      client_secret_generated:
+                        type: boolean
+                        description: True if the secret was auto-generated
+        '400':
+          description: Invalid request (bad client_id format, reserved slug, duplicate)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/clients/{id}:
+    get:
+      tags: [Admin - Clients]
+      summary: Get client
+      description: Returns details for a single OAuth client.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Client ID
+      responses:
+        '200':
+          description: Client details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+        '404':
+          description: Client not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    put:
+      tags: [Admin - Clients]
+      summary: Update client
+      description: Updates an existing OAuth client. Only provided fields are changed.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientUpdate'
+      responses:
+        '200':
+          description: Client updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '404':
+          description: Client not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    patch:
+      tags: [Admin - Clients]
+      summary: Partial update client
+      description: Same as PUT. Only provided fields are changed.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientUpdate'
+      responses:
+        '200':
+          description: Client updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    delete:
+      tags: [Admin - Clients]
+      summary: Delete client
+      description: Removes an OAuth client registration.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Client deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '404':
+          description: Client not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin API - Domains
+  # =========================================================================
+
+  /api/v1/domains:
+    get:
+      tags: [Admin - Domains]
+      summary: List domains
+      description: Returns a paginated list of security domains.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/sort'
+        - $ref: '#/components/parameters/dir'
+        - $ref: '#/components/parameters/search'
+      responses:
+        '200':
+          description: Domain list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  domains:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Domain'
+                  total:
+                    type: integer
+                  offset:
+                    type: integer
+                  limit:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Admin - Domains]
+      summary: Create domain
+      description: Creates a new security domain.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainCreate'
+            example:
+              domain_id: shop
+              display_name: Shop Platform
+              audience_url: https://api.shop.example.com
+              icon_url: https://shop.example.com/icon.png
+              default_role: customer
+              scopes:
+                - name: shop:read
+                  description: Read access
+              roles:
+                - name: customer
+                  scopes: ["shop:read"]
+      responses:
+        '201':
+          description: Domain created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/domains/{id}:
+    get:
+      tags: [Admin - Domains]
+      summary: Get domain
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Domain details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Domain'
+        '404':
+          description: Domain not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    put:
+      tags: [Admin - Domains]
+      summary: Update domain
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainUpdate'
+      responses:
+        '200':
+          description: Domain updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '404':
+          description: Domain not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    patch:
+      tags: [Admin - Domains]
+      summary: Partial update domain
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DomainUpdate'
+      responses:
+        '200':
+          description: Domain updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    delete:
+      tags: [Admin - Domains]
+      summary: Delete domain
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Domain deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '404':
+          description: Domain not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin API - Scopes
+  # =========================================================================
+
+  /api/v1/scopes:
+    get:
+      tags: [Admin - Scopes]
+      summary: List scopes
+      description: Returns scopes for a domain. Requires `domain_id` query parameter.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: domain_id
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Domain to list scopes for
+      responses:
+        '200':
+          description: Scope list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  scopes:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Scope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Admin - Scopes]
+      summary: Create scope
+      description: Creates a new scope within a domain.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopeCreate'
+            example:
+              name: api:read
+              description: Read access to the API
+              domain_id: shop
+      responses:
+        '201':
+          description: Scope created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          description: Missing domain_id or duplicate scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/scopes/{name}:
+    delete:
+      tags: [Admin - Scopes]
+      summary: Delete scope
+      description: Removes a scope from a domain.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Scope name
+        - name: domain_id
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Domain the scope belongs to
+      responses:
+        '200':
+          description: Scope deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '404':
+          description: Scope not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin API - Roles
+  # =========================================================================
+
+  /api/v1/roles:
+    get:
+      tags: [Admin - Roles]
+      summary: List roles
+      description: Returns roles for a domain. Requires `domain_id` query parameter.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: domain_id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Role list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  roles:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Admin - Roles]
+      summary: Create role
+      description: Creates a new role within a domain.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleCreate'
+            example:
+              name: admin
+              scopes:
+                - api:read
+                - api:write
+              domain_id: shop
+      responses:
+        '201':
+          description: Role created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/roles/{name}:
+    put:
+      tags: [Admin - Roles]
+      summary: Update role
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: domain_id
+          in: query
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleUpdate'
+      responses:
+        '200':
+          description: Role updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    patch:
+      tags: [Admin - Roles]
+      summary: Partial update role
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: domain_id
+          in: query
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleUpdate'
+      responses:
+        '200':
+          description: Role updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    delete:
+      tags: [Admin - Roles]
+      summary: Delete role
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: domain_id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Role deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '404':
+          description: Role not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin API - Users
+  # =========================================================================
+
+  /api/v1/users:
+    get:
+      tags: [Admin - Users]
+      summary: List users
+      description: Returns a paginated list of user accounts. Supports status filtering and search.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/sort'
+        - $ref: '#/components/parameters/dir'
+        - $ref: '#/components/parameters/search'
+        - name: status
+          in: query
+          schema:
+            type: string
+          description: Comma-separated status values to filter by (0=pending, 1=active, 2=disabled, 3=email_unverified, 4=setup_required)
+      responses:
+        '200':
+          description: User list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/User'
+                  total:
+                    type: integer
+                  offset:
+                    type: integer
+                  limit:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Admin - Users]
+      summary: Create user
+      description: Creates a new user account via the admin API.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+            example:
+              username: alice
+              display_name: Alice Example
+              email: alice@example.com
+              status: 1
+      responses:
+        '200':
+          description: User created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  user_id:
+                    type: string
+                    description: Generated user ID (usr_xxxxxxxxxxxx)
+        '400':
+          description: Invalid request (bad username, duplicate, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/resolve:
+    get:
+      tags: [Admin - Users]
+      summary: Resolve user IDs to profiles
+      description: Batch-resolves user IDs to username and display name. Used for displaying actor info in audit logs.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          schema:
+            type: string
+          description: Comma-separated user IDs (max 100)
+      responses:
+        '200':
+          description: Resolved users
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: object
+                    additionalProperties:
+                      type: object
+                      properties:
+                        username:
+                          type: string
+                        display_name:
+                          type: string
+              example:
+                users:
+                  usr_abc123:
+                    username: alice
+                    display_name: Alice Example
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/{id}:
+    get:
+      tags: [Admin - Users]
+      summary: Get user
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: User ID (usr_xxxxxxxxxxxx)
+      responses:
+        '200':
+          description: User details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    put:
+      tags: [Admin - Users]
+      summary: Update user
+      description: Updates user fields. Only provided fields are changed.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    patch:
+      tags: [Admin - Users]
+      summary: Partial update user
+      description: Same as PUT. Only provided fields are changed.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    delete:
+      tags: [Admin - Users]
+      summary: Delete user
+      description: Permanently deletes a user account. Revokes all sessions and kicks active SSE connections.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/{id}/approve:
+    post:
+      tags: [Admin - Users]
+      summary: Approve pending user
+      description: Sets a pending user's status to active.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User approved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/{id}/disable:
+    post:
+      tags: [Admin - Users]
+      summary: Disable user
+      description: Sets the user's status to disabled. Kicks active SSE connections.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User disabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/{id}/enable:
+    post:
+      tags: [Admin - Users]
+      summary: Enable user
+      description: Sets the user's status to active (re-enable a disabled user).
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: User enabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/{id}/send-verification:
+    post:
+      tags: [Admin - Users]
+      summary: Send email verification
+      description: Sends an email verification link to the user's email address.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Verification email sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          description: User not found or has no email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: One was sent to this address less than a minute ago
+        '503':
+          description: It can't be sent at the moment
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/{id}/sessions:
+    get:
+      tags: [Admin - Users]
+      summary: List user sessions
+      description: Returns all active browser sessions for a specific user.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Session list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    delete:
+      tags: [Admin - Users]
+      summary: Revoke all user sessions
+      description: Revokes all browser sessions for a user.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Sessions revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  revoked:
+                    type: integer
+                    description: Number of browser sessions revoked
+                  revoked_tokens:
+                    type: integer
+                    description: Number of refresh tokens revoked
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/{id}/sessions/{sid}:
+    delete:
+      tags: [Admin - Users]
+      summary: Revoke a single user session
+      description: Revokes a specific browser session for a user.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: User ID
+        - name: sid
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Session ID
+      responses:
+        '200':
+          description: Session revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '404':
+          description: Session not found or belongs to a different user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/{id}/roles:
+    get:
+      tags: [Admin - Users]
+      summary: List user roles
+      description: Returns all role assignments for a user.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Role list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  roles:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserRole'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Admin - Users]
+      summary: Assign role to user
+      description: Gives a user a role in one domain. Triggers SSE authorization change notification.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role, domain_id]
+              properties:
+                role:
+                  type: string
+                domain_id:
+                  type: string
+            example:
+              role: editor
+              domain_id: shop
+      responses:
+        '201':
+          description: Role assigned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/users/{id}/roles/{role}:
+    delete:
+      tags: [Admin - Users]
+      summary: Remove role from user
+      description: Removes a role assignment from a user. Triggers SSE authorization change notification.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: role
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: domain_id
+          in: query
+          required: true
+          description: The domain the role is in. Empty for a role of an older version that is in none.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Role removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          description: domain_id or role missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin API - Invites
+  # =========================================================================
+
+  /api/v1/invites:
+    get:
+      tags: [Admin - Invites]
+      summary: List invites
+      description: Returns a paginated list of invite codes.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/sort'
+        - $ref: '#/components/parameters/dir'
+        - $ref: '#/components/parameters/search'
+      responses:
+        '200':
+          description: Invite list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  invites:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Invite'
+                  total:
+                    type: integer
+                  offset:
+                    type: integer
+                  limit:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Admin - Invites]
+      summary: Create invite
+      description: Creates a new invite code, optionally with a reserved username. It isn't bound to an address. Whoever has the link can use it, once.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteCreate'
+            example:
+              reserved_username: newuser
+              ttl: 604800
+      responses:
+        '201':
+          description: Invite created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  code:
+                    type: string
+                    description: Generated invite code
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/invites/{id}:
+    delete:
+      tags: [Admin - Invites]
+      summary: Delete invite
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Invite code
+      responses:
+        '200':
+          description: Invite deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '404':
+          description: Invite not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin API - Username Governance
+  # =========================================================================
+
+  /api/v1/usernames/reserved:
+    get:
+      tags: [Admin - Usernames]
+      summary: List reserved usernames
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/sort'
+        - $ref: '#/components/parameters/dir'
+        - $ref: '#/components/parameters/search'
+      responses:
+        '200':
+          description: Reserved username list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reserved_usernames:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReservedUsername'
+                  total:
+                    type: integer
+                  offset:
+                    type: integer
+                  limit:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Admin - Usernames]
+      summary: Reserve a username
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username:
+                  type: string
+                reason:
+                  type: string
+                invite_code:
+                  type: string
+            example:
+              username: admin
+              reason: System reserved
+      responses:
+        '200':
+          description: Username reserved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/usernames/reserved/{u}:
+    delete:
+      tags: [Admin - Usernames]
+      summary: Remove reserved username
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: u
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reservation removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/usernames/reserved/batch:
+    post:
+      tags: [Admin - Usernames]
+      summary: Batch reserve usernames
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usernames]
+              properties:
+                usernames:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      username:
+                        type: string
+                      reason:
+                        type: string
+      responses:
+        '200':
+          description: Batch result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/usernames/reserved/batch-delete:
+    post:
+      tags: [Admin - Usernames]
+      summary: Batch remove reserved usernames
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usernames]
+              properties:
+                usernames:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Batch result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/usernames/blocked:
+    get:
+      tags: [Admin - Usernames]
+      summary: List blocked usernames
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/sort'
+        - $ref: '#/components/parameters/dir'
+        - $ref: '#/components/parameters/search'
+      responses:
+        '200':
+          description: Blocked username list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  blocked_usernames:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BlockedUsername'
+                  total:
+                    type: integer
+                  offset:
+                    type: integer
+                  limit:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Admin - Usernames]
+      summary: Block a username
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username]
+              properties:
+                username:
+                  type: string
+                reason:
+                  type: string
+      responses:
+        '200':
+          description: Username blocked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/usernames/blocked/{u}:
+    delete:
+      tags: [Admin - Usernames]
+      summary: Remove blocked username
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - name: u
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Block removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/usernames/blocked/batch:
+    post:
+      tags: [Admin - Usernames]
+      summary: Batch block usernames
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usernames]
+              properties:
+                usernames:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      username:
+                        type: string
+                      reason:
+                        type: string
+      responses:
+        '200':
+          description: Batch result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/usernames/blocked/batch-delete:
+    post:
+      tags: [Admin - Usernames]
+      summary: Batch remove blocked usernames
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [usernames]
+              properties:
+                usernames:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: Batch result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin API - Sessions
+  # =========================================================================
+
+  /api/v1/sessions:
+    get:
+      tags: [Admin - Sessions]
+      summary: List all sessions
+      description: Returns a paginated list of all active browser sessions across all users.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/sort'
+        - $ref: '#/components/parameters/dir'
+        - $ref: '#/components/parameters/search'
+        - name: method
+          in: query
+          schema:
+            type: string
+          description: Filter by auth method (e.g. "totp", "passkey"). Comma-separated for multiple.
+      responses:
+        '200':
+          description: Session list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserSession'
+                  total:
+                    type: integer
+                  offset:
+                    type: integer
+                  limit:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin API - Audit
+  # =========================================================================
+
+  /api/v1/logs:
+    get:
+      tags: [Admin - Audit]
+      summary: List audit events
+      description: Returns a paginated list of audit events, optionally filtered by type and time.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/offset'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/sort'
+        - $ref: '#/components/parameters/dir'
+        - $ref: '#/components/parameters/search'
+        - name: type
+          in: query
+          schema:
+            type: string
+          description: Event type prefix filter (e.g. "admin.user", "oauth.token")
+        - name: since
+          in: query
+          schema:
+            type: integer
+            format: int64
+          description: Unix timestamp lower bound
+      responses:
+        '200':
+          description: Audit event list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEvent'
+                  total:
+                    type: integer
+                  offset:
+                    type: integer
+                  limit:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/logs/stats:
+    get:
+      tags: [Admin - Audit]
+      summary: Audit log statistics
+      description: Returns summary statistics about recent audit events.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Log statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Event counts grouped by type and time period
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin API - Keys
+  # =========================================================================
+
+  /api/v1/keys:
+    get:
+      tags: [Admin - Keys]
+      summary: Key inventory
+      description: Returns the signing keys, and the ID of the encryption key.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Key inventory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KeyInventory'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/keys/signing/rotate:
+    post:
+      tags: [Admin - Keys]
+      summary: Rotate signing key
+      description: |
+        Generates a new Ed25519 signing key. The new key becomes active; the old key moves to verify-only.
+        The key ring holds up to 4 keys. Requires Bearer token (cookie auth not accepted).
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Key rotated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  kid:
+                    type: string
+                    description: Key ID of the new active key
+                  message:
+                    type: string
+              example:
+                ok: true
+                kid: abc123
+                message: signing key rotated
+        '409':
+          description: There are 4 keys, or there is no keyring_path to save them in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/keys/signing/{kid}/retire:
+    post:
+      tags: [Admin - Keys]
+      summary: Retire signing key
+      description: |
+        Retires a verify-only signing key so it is no longer published in JWKS.
+        Cannot retire the active key. Requires Bearer token.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: kid
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Key ID to retire
+      responses:
+        '200':
+          description: Key retired
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  kid:
+                    type: string
+                  message:
+                    type: string
+              example:
+                ok: true
+                kid: old123
+                message: key retired
+        '400':
+          description: Cannot retire (not found, active, or wrong status)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin API - Config
+  # =========================================================================
+
+  /api/v1/config/reload:
+    post:
+      tags: [Admin - Config]
+      summary: Hot-reload configuration
+      description: |
+        Reads the configuration file again, in every worker. Equivalent to sending SIGHUP to the process.
+        Clients and domains in it that are new, changed or gone since the last time are taken over. All others
+        stay as they are in the store.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Config reloaded
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkResponse'
+                  - type: object
+                    properties:
+                      clients:
+                        type: integer
+                        description: In the file
+                      domains:
+                        type: integer
+                        description: In the file
+                      saved:
+                        type: integer
+                        description: How many were new or changed
+                      removed:
+                        type: integer
+                        description: How many were gone from the file
+        '400':
+          description: Something in the file isn't valid. Nothing was changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/v1/me:
+    get:
+      tags: [Admin - Config]
+      summary: Admin session info
+      description: Returns the admin actor identity (user ID if admin also has a user session).
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: Admin identity
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    type: string
+                    description: Username of the admin (empty if admin-only, no user session)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin SSE
+  # =========================================================================
+
+  /admin/events:
+    get:
+      tags: [Admin - Audit]
+      summary: Admin SSE event stream
+      description: |
+        Server-Sent Events stream for real-time admin dashboard updates (stats, user changes,
+        session changes, audit events). Requires admin session cookie or Bearer token.
+      security:
+        - bearerAuth: []
+        - cookieAuth: []
+      responses:
+        '200':
+          description: SSE event stream
+          content:
+            text/event-stream: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # =========================================================================
+  # Admin Dashboard
+  # =========================================================================
+
+  /admin/:
+    get:
+      tags: [Admin - Config]
+      summary: Admin dashboard
+      description: Serves the admin dashboard SPA. Redirects to admin login page if no session.
+      responses:
+        '200':
+          description: Admin dashboard (HTML)
+          content:
+            text/html: {}
+        '302':
+          description: Redirect to admin login
+
+  /admin/login:
+    get:
+      tags: [Admin - Config]
+      summary: Admin login page
+      responses:
+        '200':
+          description: Admin login page (HTML)
+          content:
+            text/html: {}
+
+    post:
+      tags: [Admin - Config]
+      summary: Admin login
+      description: Authenticates using the admin token and sets a `forgo_admin` session cookie.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  description: Admin bearer token
+      responses:
+        '302':
+          description: Redirect to admin dashboard (sets forgo_admin cookie)
+        '200':
+          description: Login page re-rendered (invalid token)
+          content:
+            text/html: {}
+
+  /admin/logout:
+    post:
+      tags: [Admin - Config]
+      summary: Admin logout
+      description: Clears the admin session cookie.
+      responses:
+        '302':
+          description: Redirect to admin page (clears forgo_admin cookie)
+
+# ===========================================================================
+# Components
+# ===========================================================================
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Admin API bearer token (set via FORGO_AUTH_ADMIN_TOKEN or admin_token in the config file)
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: forgo_admin
+      description: Admin session cookie (set via POST /admin/login)
+
+  parameters:
+    offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        default: 0
+      description: Pagination offset (0-based)
+    limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        default: 50
+        maximum: 250
+      description: Page size (1-250, default 50)
+    sort:
+      name: sort
+      in: query
+      schema:
+        type: string
+      description: Sort column name
+    dir:
+      name: dir
+      in: query
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: asc
+      description: Sort direction
+    search:
+      name: q
+      in: query
+      schema:
+        type: string
+      description: Substring search on primary text field
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid authentication
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error: unauthorized
+
+  schemas:
+    # -- Common --
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error code or message
+
+    OAuthError:
+      type: object
+      properties:
+        error:
+          type: string
+          description: OAuth 2.0 error code (e.g. invalid_grant, invalid_client)
+        error_description:
+          type: string
+          description: Human-readable error description
+
+    OkResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          enum: [true]
+
+    # -- OAuth --
+
+    DiscoveryDocument:
+      type: object
+      properties:
+        issuer:
+          type: string
+          format: uri
+        authorization_endpoint:
+          type: string
+          format: uri
+        token_endpoint:
+          type: string
+          format: uri
+        revocation_endpoint:
+          type: string
+          format: uri
+        introspection_endpoint:
+          type: string
+          format: uri
+        device_authorization_endpoint:
+          type: string
+          format: uri
+        jwks_uri:
+          type: string
+          format: uri
+        userinfo_endpoint:
+          type: string
+          format: uri
+        grant_types_supported:
+          type: array
+          items:
+            type: string
+        code_challenge_methods_supported:
+          type: array
+          items:
+            type: string
+        token_endpoint_auth_methods_supported:
+          type: array
+          items:
+            type: string
+        response_types_supported:
+          type: array
+          items:
+            type: string
+        id_token_signing_alg_values_supported:
+          type: array
+          items:
+            type: string
+
+    JwksDocument:
+      type: object
+      properties:
+        keys:
+          type: array
+          items:
+            type: object
+            properties:
+              kty:
+                type: string
+                enum: [OKP]
+              crv:
+                type: string
+                enum: [Ed25519]
+              kid:
+                type: string
+              x:
+                type: string
+                description: Base64url-encoded public key
+              use:
+                type: string
+                enum: [sig]
+              alg:
+                type: string
+                enum: [EdDSA]
+
+    TokenResponse:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+          description: JWT access token (EdDSA signed)
+        token_type:
+          type: string
+          enum: [Bearer]
+        expires_in:
+          type: integer
+          description: Token lifetime in seconds
+        scope:
+          type: string
+          description: Space-separated granted scopes
+        refresh_token:
+          type: string
+          description: Present for authorization_code and device_code grants
+        id_token:
+          type: string
+          description: Present when openid scope is requested
+        issued_token_type:
+          type: string
+          description: Present for token exchange (RFC 8693)
+
+    IntrospectionResponse:
+      type: object
+      required: [active]
+      properties:
+        active:
+          type: boolean
+          description: Whether the token is valid
+        scope:
+          type: string
+        client_id:
+          type: string
+        token_type:
+          type: string
+        exp:
+          type: integer
+          format: int64
+          description: Expiration time (Unix timestamp)
+        iat:
+          type: integer
+          format: int64
+          description: Issued at (Unix timestamp)
+        sub:
+          type: string
+          description: Subject (user ID)
+        iss:
+          type: string
+          description: Issuer URL
+
+    DeviceCodeResponse:
+      type: object
+      required: [device_code, user_code, verification_uri, expires_in, interval]
+      properties:
+        device_code:
+          type: string
+        user_code:
+          type: string
+          description: Short user-facing code (e.g. WDJB-MJHT)
+        verification_uri:
+          type: string
+          format: uri
+        expires_in:
+          type: integer
+          description: Lifetime in seconds
+        interval:
+          type: integer
+          description: Minimum polling interval in seconds
+
+    # -- Admin Entities --
+
+    Client:
+      type: object
+      properties:
+        client_id:
+          type: string
+          maxLength: 128
+        redirect_uri:
+          type: string
+          maxLength: 1024
+        confidential:
+          type: boolean
+        has_secret:
+          type: boolean
+        grant_types:
+          type: array
+          items:
+            type: string
+            enum: [authorization_code, client_credentials, device_code, refresh_token, token_exchange]
+        allowed_scopes:
+          type: array
+          items:
+            type: string
+        domain_id:
+          type: string
+        description:
+          type: string
+
+    ClientCreate:
+      type: object
+      required: [client_id, domain_id]
+      properties:
+        client_id:
+          type: string
+          maxLength: 128
+          description: Lowercase letters, digits, hyphens, underscores. Must not be a reserved slug.
+        client_secret:
+          type: string
+          description: If omitted and confidential=true, a secret is auto-generated
+        redirect_uri:
+          type: string
+          maxLength: 1024
+        confidential:
+          type: boolean
+          default: false
+        grant_types:
+          type: array
+          items:
+            type: string
+            enum: [authorization_code, client_credentials, device_code, refresh_token, token_exchange]
+        allowed_scopes:
+          type: array
+          items:
+            type: string
+        domain_id:
+          type: string
+          description: A domain that exists
+        description:
+          type: string
+
+    ClientUpdate:
+      type: object
+      properties:
+        confidential:
+          type: boolean
+          description: False makes the client public, and its secret is forgotten
+        regenerate_secret:
+          type: boolean
+          description: Make a new secret, which the answer shows once
+        domain_id:
+          type: string
+        description:
+          type: string
+        redirect_uri:
+          type: string
+        client_secret:
+          type: string
+        grant_types:
+          type: array
+          items:
+            type: string
+        allowed_scopes:
+          type: array
+          items:
+            type: string
+
+    Domain:
+      type: object
+      properties:
+        domain_id:
+          type: string
+          maxLength: 127
+        display_name:
+          type: string
+          maxLength: 255
+        audience_url:
+          type: string
+          maxLength: 1024
+          description: JWT aud claim for this domain
+        icon_url:
+          type: string
+          maxLength: 1024
+        description:
+          type: string
+        default_role:
+          type: string
+          description: The role of every user who wasn't given another one
+        discoverable:
+          type: boolean
+          description: Users see it on their account page, and can join it
+        members_only:
+          type: boolean
+          description: Only users who were given a role here can log in to its clients
+        client_ids:
+          type: array
+          readOnly: true
+          description: The clients that have this domain_id
+          items:
+            type: string
+        links:
+          type: array
+          items:
+            $ref: '#/components/schemas/DomainLink'
+        num_scopes:
+          type: integer
+        num_roles:
+          type: integer
+        created_at:
+          type: integer
+          format: int64
+          description: Unix timestamp
+
+    DomainCreate:
+      type: object
+      required: [domain_id]
+      properties:
+        domain_id:
+          type: string
+          maxLength: 127
+        display_name:
+          type: string
+          maxLength: 255
+        audience_url:
+          type: string
+          maxLength: 1024
+        icon_url:
+          type: string
+          maxLength: 1024
+        description:
+          type: string
+        default_role:
+          type: string
+        discoverable:
+          type: boolean
+        members_only:
+          type: boolean
+        scopes:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            required: [name]
+            properties:
+              name:
+                type: string
+              description:
+                type: string
+        roles:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            required: [name]
+            properties:
+              name:
+                type: string
+              scopes:
+                type: array
+                items:
+                  type: string
+        links:
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/DomainLink'
+
+    DomainLink:
+      type: object
+      properties:
+        label:
+          type: string
+        url:
+          type: string
+          description: http:// or https://
+
+    DomainUpdate:
+      description: Only what is given changes. A list that is given replaces the whole list.
+      type: object
+      properties:
+        display_name:
+          type: string
+        audience_url:
+          type: string
+        icon_url:
+          type: string
+        description:
+          type: string
+        default_role:
+          type: string
+        discoverable:
+          type: boolean
+        members_only:
+          type: boolean
+        scopes:
+          $ref: '#/components/schemas/DomainCreate/properties/scopes'
+        roles:
+          $ref: '#/components/schemas/DomainCreate/properties/roles'
+        links:
+          $ref: '#/components/schemas/DomainCreate/properties/links'
+
+    Scope:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        domain_id:
+          type: string
+
+    ScopeCreate:
+      type: object
+      required: [name, domain_id]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        domain_id:
+          type: string
+
+    Role:
+      type: object
+      properties:
+        name:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        domain_id:
+          type: string
+
+    RoleCreate:
+      type: object
+      required: [name, domain_id]
+      properties:
+        name:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        domain_id:
+          type: string
+
+    RoleUpdate:
+      type: object
+      properties:
+        scopes:
+          type: array
+          items:
+            type: string
+
+    User:
+      type: object
+      properties:
+        user_id:
+          type: string
+          description: Format "usr_xxxxxxxxxxxx"
+        username:
+          type: string
+          maxLength: 32
+          description: 1-32 lowercase letters, digits, underscores; starts with a letter
+        display_name:
+          type: string
+          maxLength: 127
+        has_email:
+          type: boolean
+        email_verified:
+          type: boolean
+        has_totp:
+          type: boolean
+        status:
+          type: integer
+          description: "0=pending, 1=active, 2=disabled, 3=email_unverified, 4=setup_required"
+        status_name:
+          type: string
+          enum: [pending, active, disabled, email_unverified, setup_required]
+        created_at:
+          type: integer
+          format: int64
+
+    UserCreate:
+      type: object
+      required: [username]
+      properties:
+        username:
+          type: string
+          maxLength: 32
+        display_name:
+          type: string
+          maxLength: 127
+        email:
+          type: string
+          format: email
+        status:
+          type: integer
+          description: Initial status (0-4)
+
+    UserUpdate:
+      type: object
+      properties:
+        username:
+          type: string
+        display_name:
+          type: string
+        email:
+          type: string
+          format: email
+        email_verified:
+          type: integer
+          description: 0 or 1
+        status:
+          type: integer
+          description: "0=pending, 1=active, 2=disabled, 3=email_unverified, 4=setup_required"
+
+    UserSession:
+      type: object
+      properties:
+        session_id:
+          type: string
+        user_id:
+          type: string
+        auth_method:
+          type: string
+          description: '"totp" or "passkey"'
+        ip:
+          type: string
+          description: Client IP at login
+        user_agent:
+          type: string
+          description: Browser User-Agent
+        created_at:
+          type: integer
+          format: int64
+        expires_at:
+          type: integer
+          format: int64
+
+    UserRole:
+      type: object
+      properties:
+        domain_id:
+          type: string
+        user_id:
+          type: string
+        role_name:
+          type: string
+        assigned_at:
+          type: integer
+          format: int64
+
+    Invite:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 64
+        reserved_username:
+          type: string
+        created_by:
+          type: string
+        expires_at:
+          type: integer
+          format: int64
+        used:
+          type: boolean
+
+    InviteCreate:
+      type: object
+      properties:
+        reserved_username:
+          type: string
+          description: Optional username to reserve for the invitee
+        created_by:
+          type: string
+          description: Who made it, for the list. Default `admin`
+        ttl:
+          type: integer
+          minimum: 60
+          maximum: 2592000
+          description: Lifetime in seconds (default server-configured)
+
+    ReservedUsername:
+      type: object
+      properties:
+        username:
+          type: string
+          maxLength: 32
+        reason:
+          type: string
+          maxLength: 256
+        invite_code:
+          type: string
+        created_at:
+          type: integer
+          format: int64
+
+    BlockedUsername:
+      type: object
+      properties:
+        username:
+          type: string
+          maxLength: 32
+        reason:
+          type: string
+          maxLength: 256
+        created_at:
+          type: integer
+          format: int64
+
+    AuditEvent:
+      type: object
+      properties:
+        seq:
+          type: integer
+          description: Monotonically increasing event ID
+        timestamp:
+          type: integer
+          format: int64
+          description: Unix timestamp
+        event:
+          type: string
+          description: Event type (e.g. "oauth.token.granted", "admin.user.created")
+        actor_id:
+          type: string
+          description: Who performed the action
+        actor_type:
+          type: string
+          description: '"admin", "client", or "user"'
+        target_id:
+          type: string
+          description: ID of the affected resource
+        ip:
+          type: string
+          description: Client IP address
+        detail:
+          type: string
+          description: Additional context
+        severity:
+          type: integer
+          description: "0=info, 1=warning, 2=critical"
+
+    KeyInventory:
+      type: object
+      properties:
+        signing_keys:
+          type: array
+          items:
+            type: object
+            properties:
+              kid:
+                type: string
+              status:
+                type: string
+                enum: [active, verify_only]
+              created_at:
+                type: integer
+                format: int64
+              active:
+                type: boolean
+        encryption_key_id:
+          type: string
+          description: Tells whether servers have the same encryption key
+        admin_token_configured:
+          type: boolean

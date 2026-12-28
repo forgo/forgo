@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+{{> partials/meta.html}}
+<title>Set Up Authenticator</title>
+</head>
+<body>
+<div class="narrow">
+<div class="text-center">
+<h1>Set Up Authenticator</h1>
+<p class="subtitle">Scan this QR code with your authenticator app (Google Authenticator, Authy, 1Password, etc.), then enter the 6-digit code below.</p>
+</div>
+<div class="box mt-6 text-center">
+<div id="totp-qr" class="qr-wrap" data-otpauth="{{otpauth}}"></div>
+<p class="text-sm text-muted mt-3">Or enter manually: <code>{{totp_b32}}</code></p>
+<form method="POST" action="/account/totp/setup" autocomplete="off">
+<input type="hidden" name="return_to" value="{{return_to}}">
+<div class="form-row mt-4">
+<label for="totp_code">Verify Authenticator Code</label>
+<input type="text" id="totp_code" name="totp_code" placeholder="000000" autocomplete="off" inputmode="numeric" maxlength="6" pattern="\d{6}" required class="code-input">
+</div>
+<div class="form-actions mt-6">
+<button type="submit" class="btn-primary w-full">Complete Setup</button>
+</div>
+</form>
+<div class="card mt-4 text-left">
+<strong>Why set up an authenticator?</strong><br>
+An authenticator app provides faster, more secure sign-ins than email codes. It works offline and protects against email compromise.
+</div>
+<div class="text-center mt-3">
+<a href="{{skip_to}}" class="link-muted text-sm">Skip for now (continue with email codes)</a>
+</div>
+</div>
+<script src="/static/qr.js"></script>
+<script src="/static/totp_setup.js"></script>
+</div>
+</body>
+</html>

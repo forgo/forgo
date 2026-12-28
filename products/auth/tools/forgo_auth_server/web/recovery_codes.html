@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+<head>
+{{> partials/meta.html}}
+<title>Recovery Codes</title>
+</head>
+<body>
+<div class="narrow">
+<h1>Save Your Recovery Codes</h1>
+<p>These codes can be used to access your account if you lose your authenticator device. Each code can only be used once.</p>
+<p><strong>Save them now. They will not be shown again.</strong></p>
+<div class="text-mono" style="font-size:1.2em;background:var(--forgo-color-bg-2);padding:var(--forgo-space-4);border-radius:var(--forgo-radius);margin:var(--forgo-space-4) 0;text-align:center;line-height:2">{{codes}}</div>
+{{#if next_link}}<a href="{{next_link}}" class="btn block w-full text-center">I have saved these codes</a>{{/if}}
+{{#if home_link}}<form method="GET" action="/"><button type="submit" class="btn w-full">I have saved these codes</button></form>{{/if}}
+</div>
+</body>
+</html>
