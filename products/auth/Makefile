@@ -446,7 +446,8 @@ endif
 
 # -- Code coverage (gcov + lcov) ----------------------------------------------
 # Rebuilds everything with coverage instrumentation, runs unit tests, then
-# generates an HTML report under build/coverage/.
+# generates an HTML report under build/coverage/. gcc can count a line of a
+# function that never ran as run, which newer versions of lcov refuse.
 
 coverage: CFLAGS += --coverage -fprofile-arcs -ftest-coverage
 coverage: LDFLAGS += --coverage
@@ -454,10 +455,11 @@ coverage: DEBUG_CFLAGS := --coverage -O0 -g -fno-omit-frame-pointer
 coverage: clean test-unit
 	@echo "Generating coverage report..."
 	lcov --capture --directory $(BUILD) --output-file $(BUILD)/coverage.info \
-		--ignore-errors source
+		--rc geninfo_unexecuted_blocks=1 --ignore-errors source,inconsistent
 	lcov --remove $(BUILD)/coverage.info '/usr/*' 'tests/*' \
-		--output-file $(BUILD)/coverage.info
-	genhtml $(BUILD)/coverage.info --output-directory $(BUILD)/coverage
+		--output-file $(BUILD)/coverage.info --ignore-errors inconsistent
+	genhtml $(BUILD)/coverage.info --output-directory $(BUILD)/coverage \
+		--ignore-errors inconsistent
 	@echo "Coverage report: $(BUILD)/coverage/index.html"
 
 # Formatting uses a pinned clang-format version via Docker so that local dev,

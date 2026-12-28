@@ -195,7 +195,6 @@ jobs:
         run: tests/test_image.py forgo-auth-server:ci "$VERSION"
 
   coverage:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
