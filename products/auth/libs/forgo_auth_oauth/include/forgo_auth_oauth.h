@@ -269,8 +269,6 @@ int forgo_auth_oauth_userinfo(ForgoAuthOAuthServer *srv, const char *token,
 
 int forgo_auth_oauth_discovery_json(ForgoAuthOAuthServer *srv, char *buf,
                                     size_t cap);
-int forgo_auth_oauth_oidc_discovery_json(ForgoAuthOAuthServer *srv, char *buf,
-                                         size_t cap);
 int forgo_auth_oauth_jwks_json(ForgoAuthOAuthServer *srv, char *buf,
                                size_t cap);
 

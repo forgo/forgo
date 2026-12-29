@@ -1,4 +1,4 @@
-# forgo
+# forgo's Rust libraries
 
 Small, exact, fast Rust libraries to build software on: the formats
 software runs on, and text, languages, highlighting and editing. No
