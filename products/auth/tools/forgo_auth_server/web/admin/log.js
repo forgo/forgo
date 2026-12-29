@@ -124,7 +124,7 @@ export function logs(view, _, query) {
     empty: { attrs: { icon: 'search', heading: 'Nothing found' } },
   });
   const type = query.get('type');
-  if (type) table.filters = { event: { values: KINDS.filter(([k]) => k.startsWith(type)).map(([, label]) => label) } };
+  if (type) table.filters = { event: { values: KINDS.filter(([k]) => k.startsWith(type)).map(([k]) => k) } };
   view.replaceChildren(heading('Audit log', 'What happened, who did it, and where from.'), table);
   return { refresh: () => { if (table.page === 1) table.refresh(); } };
 }
